@@ -1,0 +1,23 @@
+{
+  "name": "dex-reverse",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Keyless on-chain wallet screening for DEX activity: discovery, trade history, and human-versus-bot trading habit analysis.",
+  "scripts": {
+    "discover": "bun run src/cli.ts discover",
+    "history": "bun run src/cli.ts history",
+    "classify": "bun run src/cli.ts classify",
+    "pipeline": "bun run src/cli.ts pipeline",
+    "candidates": "bun run src/cli.ts candidates",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.2.22",
+    "typescript": "^5.9.2"
+  },
+  "dependencies": {
+    "bun-types": "^1.4.5"
+  }
+}
