@@ -1,15 +1,15 @@
 TLC2 Version 2026.12.12.194819 (rev: 3ebc60c)
 Warning: Please run the Java VM, which executes TLC with a throughput optimized garbage collector, by passing the "-XX:+UseParallelGC" property.
 (Use the -nowarning option to disable this warning.)
-Running breadth-first search Model-Checking with fp 0 and seed -2033120886512121562 with 1 worker on 32 cores with 8128MB heap and 64MB offheap memory [pid: 54632] (Windows 11 10.0 amd64, Eclipse Adoptium 21.0.13 64bit, MSBDiskFPSet, DiskStateQueue).
+Running breadth-first search Model-Checking with fp 0 and seed 2154724528351378037 with 1 worker on 32 cores with 8128MB heap and 64MB offheap memory [pid: 87504] (Windows 11 10.0 amd64, Eclipse Adoptium 21.0.13 64bit, MSBDiskFPSet, DiskStateQueue).
 Parsing file W:\DEX-reverse\model\Pipeline.tla
-Parsing file C:\Users\da\AppData\Local\Temp\statechart-9gUpUr\statechart-bJ8xaN\tmp-verdict-1\tlc-17086944844468022494\Naturals.tla (jar:file:/C:/Users/da/AppData/Local/Temp/dex-arena/tla/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
+Parsing file C:\Users\da\AppData\Local\Temp\statechart-Simqdo\statechart-YkZ9xH\tmp-verdict-1\tlc-5903043009573213068\Naturals.tla (jar:file:/C:/Users/da/AppData/Local/Temp/dex-arena/tla/tla2tools.jar!/tla2sany/StandardModules/Naturals.tla)
 Semantic processing of module Naturals
 Semantic processing of module Pipeline
 Linting of module Pipeline
-Starting... (2026-12-13 20:21:14)
+Starting... (2026-12-13 21:12:27)
 Computing initial states...
-Finished computing initial states: 2 distinct states generated at 2026-12-13 20:21:14.
+Finished computing initial states: 2 distinct states generated at 2026-12-13 21:12:27.
 Model checking completed. No error has been found.
   Estimates of the probability that TLC did not check all reachable states
   because two distinct states had the same fingerprint:
@@ -17,6 +17,6 @@ Model checking completed. No error has been found.
 74 states generated, 44 distinct states found, 0 states left on queue.
 The depth of the complete state graph search is 7.
 The average outdegree of the complete state graph is 1 (minimum is 0, the maximum 3 and the 95th percentile is 3).
-Finished in 00s at (2026-12-13 20:21:14)
+Finished in 00s at (2026-12-13 21:12:27)
 @!@!@ENDMSG 2186 @!@!@
 
