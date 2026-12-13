@@ -29,7 +29,10 @@ These were established by calling the live APIs, not read from documentation.
 | Blockscout address-level token transfers show only the wallet's own legs, and for a wallet whose trade routes through a helper contract, sometimes only one leg of the transaction. | A leg is identified by transaction, direction, and token, and a trade is judged `paired`, `partial`, or `unknown` rather than assumed complete. |
 | Blockscout pagination works. `next_page_params` carries `index` and `block_number`, and six pages reached eight months of history for one wallet. | The history fetch is resumable, with a cursor persisted per wallet and stream. |
 | Blockscout `/api/v2/tokens/{token}` returns `exchange_rate` and `decimals`. | USD value needs no price feed and no key. |
-| GeckoTerminal allows roughly 30 calls a minute and answers 429. | Every source call goes through one HTTP client that spaces calls per host and backs off on 429 and 5xx. |
+| GeckoTerminal's free tier allows a burst of about three calls and then refuses for roughly twenty seconds. Its 429 carries no Retry-After header. | Every source call goes through one HTTP client that paces calls per host, closes the host for twenty seconds after a 429, and never lets one failed pool end a discovery run. |
+| Blockscout's address transaction list only names the transactions where the wallet is the sender or the recipient. | A token arriving from a contract has no parent there, so the history stage stores the parent transaction along with the movement. |
+| A wallet whose trades route through a helper contract shows only one-sided movements at the wallet level. | The pool source reports both sides of the swap, and both are stored, so the trade is paired. |
+| A transaction the wallet sent that moved no value for it, such as an approval, is not a trade. | Only value-moving transactions count toward the habit. |
 
 ## Usage
 
@@ -89,6 +92,18 @@ forced choice between two labels.
 **Idempotent fetch.** Each wallet stream keeps a cursor in the `cursors` table,
 advanced only after the page it describes is written. A crash re-fetches one
 page, and the natural keys absorb the repeat.
+
+**A verdict is a reading, not a vote.** Each dimension of the wallet's
+behavior produces a reading with a severity, and the worst reading decides
+the verdict. That matters because one impossible observation, such as six
+hundred trades in a day, convicts on its own, while a scatter of weak
+readings does not. The evidence names the readings that support the verdict
+and the strongest reading against it.
+
+**The habit is measured over swaps.** A transaction where the wallet both
+sent and received a token is a swap. A one-sided movement is a transfer, and
+mixing transfers into the gaps between trades would make the rhythm
+unreadable.
 
 ## Tradeoffs accepted
 
