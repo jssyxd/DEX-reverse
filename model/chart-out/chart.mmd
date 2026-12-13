@@ -1,0 +1,34 @@
+---
+title: "Screening one wallet: discovery, history, verdict"
+---
+stateDiagram-v2
+  state "Legend" as legend {
+    lg0: discover
+    lg1: history
+    lg2: verdict
+  }
+  class lg0 blue
+  class lg1 orange
+  class lg2 purple
+  s0: Candidate
+  s1: Fetching history
+  s2: History fetched
+  s3: Fetch failed
+  s4: Insufficient history
+  s5: bot
+  s6: human
+  [*] --> s0
+  s0 --> s1: discovery finds the wallet
+  s1 --> s2: the source runs out of pages
+  s1 --> s3: the fetch fails [rate limit or crash]
+  s2 --> s4: classified [too few trades]
+  s3 --> s1: resumes from the saved cursor
+  s2 --> s5: classified as bot
+  s2 --> s6: classified as human
+  class s0 blue
+  class s1 orange
+  class s2 orange
+  class s3 orange
+  class s4 purple
+  class s5 purple
+  class s6 purple
