@@ -6,7 +6,14 @@
  * reading at a time. Coordinate descent over the thresholds finds a
  * setting that beats any single feature fitted on its own.
  */
-import { currentThresholds, evaluateClassifier, severityOf, verdictFor } from "./evaluate";
+import {
+  balancedAccuracy,
+  canMeasure,
+  currentThresholds,
+  evaluateClassifier,
+  severityOf,
+  verdictFor,
+} from "./evaluate";
 import type { Evaluation, EvaluatedWallet, Thresholds } from "./evaluate";
 
 /** One threshold and the range the search may move it over. */
@@ -63,12 +70,14 @@ export function readingAccuracy(
   threshold: number,
   higherIsBot: boolean,
 ): number {
+  const measured = wallets.filter((wallet) => canMeasure(wallet, name));
+  if (measured.length === 0) return 0;
   let trueBot = 0;
   let botTotal = 0;
   let trueHuman = 0;
   let humanTotal = 0;
 
-  for (const wallet of wallets) {
+  for (const wallet of measured) {
     if (wallet.features.tradeCount < 12) continue;
     const bot = higherIsBot
       ? wallet.features[name] >= threshold
@@ -79,36 +88,6 @@ export function readingAccuracy(
     } else {
       humanTotal += 1;
       if (!bot) trueHuman += 1;
-    }
-  }
-
-  if (botTotal === 0 || humanTotal === 0) return 0;
-  return (trueBot / botTotal + trueHuman / humanTotal) / 2;
-}
-
-/**
- * The score of the whole classifier, the balanced accuracy of its
- * verdicts.
- */
-export function balancedAccuracy(
-  wallets: EvaluatedWallet[],
-  thresholds: Thresholds,
-): number {
-  let trueBot = 0;
-  let botTotal = 0;
-  let trueHuman = 0;
-  let humanTotal = 0;
-
-  for (const wallet of wallets) {
-    if (wallet.features.tradeCount < 12) continue;
-    const called = verdictFor(wallet.features, thresholds);
-    if (called === "insufficient") continue;
-    if (wallet.label === "bot") {
-      botTotal += 1;
-      if (called === "bot") trueBot += 1;
-    } else {
-      humanTotal += 1;
-      if (called === "human") trueHuman += 1;
     }
   }
 

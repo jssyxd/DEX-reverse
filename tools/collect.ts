@@ -33,9 +33,14 @@ const POOLS_TO_SCAN = 40;
 /** Pages of holders to read per token. */
 const HOLDER_PAGES = 4;
 /** How many wallets to fetch at once. */
-const CONCURRENCY = 6;
-/** Pages of each wallet stream the features are read from. */
-const HISTORY_PAGES = 5;
+const CONCURRENCY = 4;
+/**
+ * Pages of each wallet stream the features are read from.
+ *
+ * Two pages hold a hundred movements, which is enough to say something
+ * about the rhythm of a wallet that trades a dozen times or more.
+ */
+const HISTORY_PAGES = 2;
 /** The trade flow of the pools, cached because the scan is slow. */
 const SCAN_CACHE = "tools/scan-cache.json";
 const LABELLED_CACHE = "tools/labelled-wallets.json";
@@ -185,8 +190,8 @@ async function main(): Promise<void> {
   // Reading a wallet's history is the cost of the run, so the number of
   // wallets is kept to what fits in the time available. The holder frame
   // is read first, because it is the frame where a person is found.
-  const POOL_TAKE = 400;
-  const HOLDER_TAKE = 400;
+  const POOL_TAKE = 300;
+  const HOLDER_TAKE = 300;
   const selected = [
     ...holderCandidates.slice(0, HOLDER_TAKE),
     ...poolCandidates.slice(0, POOL_TAKE),
@@ -228,9 +233,48 @@ async function main(): Promise<void> {
 
   const blockscout = new Blockscout();
   const history = new HistoryStage(store, blockscout, blockscout, blockscout);
-  const results: Array<Record<string, unknown>> = [];
-  const queue = [...selected];
+  // A run that is cut short keeps its work. The wallets already recorded
+  // are read back and skipped.
+  const recorded = new Map<string, Record<string, unknown>>();
+  if (await Bun.file(LABELLED_CACHE).exists()) {
+    try {
+      const previous = (await Bun.file(LABELLED_CACHE).json()) as {
+        wallets?: Array<Record<string, unknown>>;
+      };
+      for (const wallet of previous.wallets ?? []) {
+        const address = wallet.address;
+        if (typeof address === "string") recorded.set(address, wallet);
+      }
+      console.error(`resuming with ${recorded.size} wallets already read`);
+    } catch {
+      // A cache that cannot be read is simply ignored.
+    }
+  }
+
+  const results: Array<Record<string, unknown>> = [...recorded.values()];
+  const queue = [...selected].filter(([address]) => !recorded.has(address));
   let done = 0;
+
+  // The result is written as it grows, so a run that is cut short still
+  // leaves the wallets it read behind.
+  const writeResults = async (): Promise<void> => {
+    await writeFile(
+      LABELLED_CACHE,
+      JSON.stringify(
+        {
+          capturedAt: new Date().toISOString(),
+          network: NETWORK,
+          pools: scan.pools,
+          partial: results.length < selected.length,
+          wallets: results,
+        },
+        null,
+        2,
+      ),
+    );
+  };
+  await writeResults();
+
 
   async function worker(): Promise<void> {
     for (;;) {
@@ -292,6 +336,7 @@ async function main(): Promise<void> {
       console.error(
         `${address} ${judgement.label} (${frame}): ${computed.tradeCount} trades, ${computed.pairedTradeCount} paired [${done}/${selected.length}]`,
       );
+      if (done % 10 === 0) await writeResults();
     }
   }
 

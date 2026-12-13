@@ -25,7 +25,12 @@ export interface Thresholds {
   methodDiversity: number;
 }
 
-/** The thresholds the engine ships with. */
+/**
+ * The thresholds the engine ships with.
+ *
+ * These are the values the fit chose, so the engine and the fit cannot
+ * disagree about what the engine does.
+ */
 export function currentThresholds(): Thresholds {
   return {
     intervalCv: BOT_INTERVAL_CV,
@@ -35,6 +40,24 @@ export function currentThresholds(): Thresholds {
     tradesPerDay: BOT_TRADES_PER_DAY,
     gasPriceCv: BOT_GAS_PRICE_CV,
     methodDiversity: BOT_METHOD_CONCENTRATION,
+  };
+}
+
+/**
+ * The thresholds the engine shipped with before the fit.
+ *
+ * They are kept so the fit can report what it gained against the values
+ * a person chose, rather than against itself.
+ */
+export function handSetThresholds(): Thresholds {
+  return {
+    intervalCv: 0.35,
+    sizeCv: 0.25,
+    sizeConcentration: 0.6,
+    hourEntropy: 0.35,
+    tradesPerDay: 40,
+    gasPriceCv: 0.1,
+    methodDiversity: 0.9,
   };
 }
 
@@ -49,8 +72,42 @@ export interface EvaluatedWallet {
     hourEntropy: number;
     tradesPerDay: number;
     gasPriceCv: number;
-    methodDiversity: number;
+    methodDiversity: number | null;
+    /** The USD value of the median trade. Zero when no price could be found. */
+    medianTradeUsd: number;
+    sizeCv: number | null;
+    sizeConcentration: number | null;
   };
+}
+
+/**
+ * Whether a wallet's trades carry a USD value.
+ *
+ * A wallet whose tokens the price feed does not cover has no volume to
+ * measure, so the readings that depend on a price say nothing about it.
+ * A bot trades the tokens that are moving now, which is exactly what the
+ * feed does not cover, so this is common among bots and must not be
+ * mistaken for a habit.
+ */
+export function hasPricedVolume(wallet: EvaluatedWallet): boolean {
+  return wallet.features.medianTradeUsd > 0;
+}
+
+/**
+ * Whether a reading could be taken for a wallet.
+ *
+ * A reading that needs a price cannot be taken when no price was found,
+ * and the method spread cannot be taken when too few methods were named.
+ */
+export function canMeasure(
+  wallet: EvaluatedWallet,
+  name: keyof Thresholds,
+): boolean {
+  const features = wallet.features;
+  if (name === "sizeCv") return features.sizeCv !== null;
+  if (name === "sizeConcentration") return features.sizeConcentration !== null;
+  if (name === "methodDiversity") return features.methodDiversity !== null;
+  return true;
 }
 
 export interface Evaluation {
@@ -85,6 +142,8 @@ export function severityOf(
   worstSeverity: number;
   fired: number;
 } {
+  // A reading that needs a price cannot fire when no price is known, so
+  // an unpriceable wallet is not judged on the size of its trades.
   const readings = [
     {
       weight: 3,
@@ -93,12 +152,14 @@ export function severityOf(
     },
     {
       weight: 2,
-      fires: features.sizeCv < thresholds.sizeCv,
+      fires: features.sizeCv !== null && features.sizeCv < thresholds.sizeCv,
       severity: clamp01(1 - features.sizeCv / thresholds.sizeCv),
     },
     {
       weight: 2,
-      fires: features.sizeConcentration > thresholds.sizeConcentration,
+      fires:
+        features.sizeConcentration !== null &&
+        features.sizeConcentration > thresholds.sizeConcentration,
       severity: clamp01(
         (features.sizeConcentration - thresholds.sizeConcentration) /
           (1 - thresholds.sizeConcentration),
@@ -116,7 +177,9 @@ export function severityOf(
     },
     {
       weight: 2,
-      fires: features.methodDiversity > thresholds.methodDiversity,
+      fires:
+        features.methodDiversity !== null &&
+        features.methodDiversity > thresholds.methodDiversity,
       severity: clamp01(
         (features.methodDiversity - thresholds.methodDiversity) /
           (1 - thresholds.methodDiversity),
@@ -142,6 +205,40 @@ export function severityOf(
     worstSeverity,
     fired: readings.filter((reading) => reading.fires).length,
   };
+}
+
+/**
+ * The score of the whole classifier, the balanced accuracy of its
+ * verdicts.
+ *
+ * The balance matters because the bots are the larger class in any frame
+ * of DEX activity. Raw accuracy would reward a set of thresholds that
+ * calls everything a bot.
+ */
+export function balancedAccuracy(
+  wallets: EvaluatedWallet[],
+  thresholds: Thresholds,
+): number {
+  let trueBot = 0;
+  let botTotal = 0;
+  let trueHuman = 0;
+  let humanTotal = 0;
+
+  for (const wallet of wallets) {
+    if (wallet.features.tradeCount < 12) continue;
+    const called = verdictFor(wallet.features, thresholds);
+    if (called === "insufficient") continue;
+    if (wallet.label === "bot") {
+      botTotal += 1;
+      if (called === "bot") trueBot += 1;
+    } else {
+      humanTotal += 1;
+      if (called === "human") trueHuman += 1;
+    }
+  }
+
+  if (botTotal === 0 || humanTotal === 0) return 0;
+  return (trueBot / botTotal + trueHuman / humanTotal) / 2;
 }
 
 /** The verdict the classifier reaches for one wallet. */

@@ -158,17 +158,29 @@ export interface Features {
   intervalCv: number;
   p90IntervalMs: number;
   medianTradeUsd: number;
-  /** Coefficient of variation of trade size. Low means machine-like. */
-  sizeCv: number;
+  /**
+   * Coefficient of variation of trade size. Low means machine-like.
+   *
+   * Null when no trade of the wallet could be priced, which says nothing
+   * about the wallet's habit. A zero would say the sizes were identical,
+   * and that is a different statement.
+   */
+  sizeCv: number | null;
   /** Share of trades repeating the most common size. High means machine-like. */
-  sizeConcentration: number;
+  sizeConcentration: number | null;
   /** Shannon entropy of the hour-of-day histogram, normalized to 0..1. */
   hourOfDayEntropy: number;
   distinctTokens: number;
   /** Coefficient of variation of gas price across trades. */
   gasPriceCv: number;
-  /** Distinct contract methods called, relative to trade count. */
-  methodDiversity: number;
+  /**
+   * Distinct contract methods called, relative to trade count.
+   *
+   * Null when too few of the wallet's transactions named a method, since a
+   * wallet whose methods are all unknown looks uniform for the wrong
+   * reason.
+   */
+  methodDiversity: number | null;
   buyRatio: number;
   totalVolumeUsd: number;
 }

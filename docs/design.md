@@ -105,6 +105,101 @@ sent and received a token is a swap. A one-sided movement is a transfer, and
 mixing transfers into the gaps between trades would make the rhythm
 unreadable.
 
+## Fitting the thresholds
+
+The thresholds are fitted against a labelled set, not chosen from a
+description of bot behavior.
+
+**The labels must not come from the features.** A label read from the
+trading habit would make the fit agree with itself. The label here comes
+from the shape of a wallet's transactions, and the features come from its
+trade flow. The two never read the same signal.
+
+**A bot fronts one contract.** Every transaction of a program goes to the
+same solver or executor, it approves nothing, and it never moves coin to a
+peer, because it has no peers. That is the bot label, and it is read from
+the transactions rather than from the trades.
+
+**A person moves coin between addresses of their own.** A person withdraws
+to addresses they control, and does it to more than one of them, which
+keeps a program that pays its owner out of this class.
+
+**Both frames are needed.** The busiest pools are crowded with programs
+and the holders of ordinary tokens are crowded with people. A fit against
+either frame alone has one class too small to judge, because a person
+trades now and then and a program trades constantly.
+
+**The score is balanced.** Raw accuracy would reward a reading that calls
+everything a bot, because in any frame of DEX activity the bots are the
+larger class. The score is the mean of the two per-class accuracies, so a
+cut that separates nothing scores zero.
+
+**The whole verdict is optimised, not one reading at a time.** A threshold
+only means something next to the other thresholds, so the search walks
+each threshold in turn and keeps the one that makes the whole verdict most
+accurate.
+
+**A reading that cannot separate the classes is reported as such.** A
+threshold on a reading that carries no signal is a coin flip dressed as a
+rule, and the fit says so rather than presenting it as fitted.
+
+The tools live in `tools/`: `collect.ts` gathers and labels the set,
+`optimise.ts` searches the thresholds, `evaluate.ts` judges the whole
+classifier, `validate.ts` checks the fit on wallets it never saw, and
+`apply-thresholds.ts` writes the result into `src/stages/features.ts` so the
+numbers the engine uses are the numbers the fit chose.
+
+### What the fit found
+
+The set holds 318 labelled wallets, of which 208 have enough trades to be
+judged: 110 people against 98 programs. On the wallets the fit was shown
+the engine reaches 84.1%. On the wallets it was not shown it reaches
+80.2%, against 75.5% for the thresholds a person had chosen.
+
+Two readings carry the signal, and the other five do not:
+
+| Reading | Fitted threshold | What it says |
+|---|---|---|
+| Interval regularity | 2.70 | A program trades at an even rhythm. The measured variation across the gaps of a person's trades is 1.9 to 2.9, and a program's is below 2.7. |
+| Method repetition | 0.95 | A program calls one contract method over and over. The busiest method of a program's trades accounts for at least 95% of them, and of a person's for 77% to 98%. |
+
+The other five readings carried no signal once the confound was removed,
+and their thresholds are set to zero, which switches them off. A threshold
+of zero is not a cut, it is a reading the fit found no signal in.
+
+**The confound that had to be removed first.** The size readings, and the
+method reading before it, separated the two classes perfectly, and the
+separation was an artifact. A bot trades the tokens that are moving now,
+which is exactly what the price feed does not cover, so 43 of 45 bots had
+no priced trade at all. A size reading over no priced trades is zero, and
+zero means "the sizes were identical". The fit was learning that a wallet
+with no price is a program, which is true of this price feed and says
+nothing about the wallet.
+
+Three fixes came out of it, and all three are in the engine now:
+
+- A size reading is not taken when fewer than three trades of the wallet
+  could be priced, and it reports null rather than zero. The type says
+  null, which is a different statement from zero.
+- The method spread is measured only over the trades whose method the
+  explorer could name. A wallet whose methods are all unknown looks
+  perfectly uniform for the wrong reason.
+- A reading that could not be taken does not count for or against the
+  wallet, and one whose threshold is zero is not used at all.
+
+**The direction of the hour reading was wrong.** The engine asked for a
+narrow band of the day, on the reasoning that a person trades in bursts.
+The data says the opposite: a program trades around the clock, so it has a
+*high* spread across the day, and a person has a low one. The reading was
+carrying no signal once the confound was gone, so it is switched off rather
+than reversed.
+
+**Both frames were checked separately.** The pools and the holders are
+collected differently, so a reading that separated the classes in the whole
+set could have been separating the frames instead. Fitted within each
+frame alone, the same two readings separate the classes, so what the fit
+found is a habit and not a sampling artifact.
+
 ## Tradeoffs accepted
 
 - We accept a shallow history for wallets whose trades GeckoTerminal cannot

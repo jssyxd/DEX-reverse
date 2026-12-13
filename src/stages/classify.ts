@@ -13,6 +13,7 @@ import type {
   Evidence,
   Features,
   Network,
+  NonEmpty,
   TradeRecord,
   Verdict,
 } from "../domain/types";
@@ -31,6 +32,64 @@ import {
 export interface ClassifyOptions {
   /** Wallets with fewer trades than this are reported as insufficient. */
   minTrades?: number;
+}
+
+/**
+ * The verdict for a wallet, from its features alone.
+ *
+ * The classifier judges trades, because that is what it has at run time.
+ * This entry point judges the features directly, so a check can measure
+ * the engine against a labelled set whose features were measured
+ * elsewhere, without rebuilding trades out of a summary of trades.
+ */
+export function classifyWithFeatures(
+  features: Features,
+  address: string,
+): { classification: Classification; confidence: number; evidence: NonEmpty<Evidence> } {
+  const readings = readingsOf(features).filter((reading) => reading.threshold > 0);
+  const measured = readings.filter((reading) => reading.measured);
+  const fired = measured.filter((reading) => reading.fires);
+  const quiet = measured.filter((reading) => !reading.fires);
+
+  const severity = fired.reduce((worst, reading) => Math.max(worst, reading.severity), 0);
+  const totalWeight = measured.reduce((sum, reading) => sum + reading.weight, 0);
+  const firedWeight = fired.reduce((sum, reading) => sum + reading.weight, 0);
+  const botShare = totalWeight === 0 ? 0 : firedWeight / totalWeight;
+  const classification: Classification =
+    severity >= 0.6 || botShare >= 0.6 ? "bot" : "human";
+  const confidence = Math.max(botShare, 1 - botShare);
+
+  const supporting = classification === "bot" ? fired : quiet;
+  const opposing = classification === "bot" ? quiet : fired;
+  const evidence: Evidence[] = supporting
+    .slice()
+    .sort((a, b) => b.weight - a.weight)
+    .map((reading) => ({
+      kind: reading.kind,
+      observed: reading.observed,
+      threshold: reading.threshold,
+      direction: classification === "bot" ? ("bot" as const) : ("human" as const),
+      unit: reading.unit,
+      note: classification === "bot" ? reading.note : reading.humanNote,
+    }));
+  const counter = opposing.slice().sort((a, b) => b.weight - a.weight)[0];
+  if (counter) {
+    const against = classification === "bot" ? counter.humanNote : counter.note;
+    evidence.push({
+      kind: counter.kind,
+      observed: counter.observed,
+      threshold: counter.threshold,
+      direction: classification === "bot" ? ("human" as const) : ("bot" as const),
+      unit: counter.unit,
+      note: `Against that verdict: ${against.charAt(0).toLowerCase()}${against.slice(1)}`,
+    });
+  }
+
+  return {
+    classification,
+    confidence,
+    evidence: evidence as [Evidence, ...Evidence[]],
+  };
 }
 
 export class ClassifyStage {
@@ -85,12 +144,17 @@ export function classify(
     };
   }
 
-  const readings = readingsOf(features);
-  const fired = readings.filter((reading) => reading.fires);
-  const quiet = readings.filter((reading) => !reading.fires);
+  // A reading whose threshold is zero was found by the fit to carry no
+  // signal, so it is not used at all. It neither fires nor counts.
+  const readings = readingsOf(features).filter((reading) => reading.threshold > 0);
+  // A reading that could not be taken is neither fired nor quiet. It says
+  // nothing about the wallet, so it must not count for or against it.
+  const measured = readings.filter((reading) => reading.measured);
+  const fired = measured.filter((reading) => reading.fires);
+  const quiet = measured.filter((reading) => !reading.fires);
 
   const severity = fired.reduce((worst, reading) => Math.max(worst, reading.severity), 0);
-  const totalWeight = readings.reduce((sum, reading) => sum + reading.weight, 0);
+  const totalWeight = measured.reduce((sum, reading) => sum + reading.weight, 0);
   const firedWeight = fired.reduce((sum, reading) => sum + reading.weight, 0);
   const corroboration = totalWeight === 0 ? 0 : firedWeight / totalWeight;
 
@@ -151,6 +215,8 @@ interface Reading {
   kind: Evidence["kind"];
   weight: number;
   unit: string;
+  /** False when the reading could not be taken at all. */
+  measured: boolean;
   fires: boolean;
   /** How far past the threshold the reading sits, from 0 to 1. */
   severity: number;
@@ -179,8 +245,10 @@ function readingsOf(features: Features): Reading[] {
       kind: "interval-regularity",
       weight: 3,
       unit: "coefficient of variation",
+      measured: true,
       fires: features.intervalCv < BOT_INTERVAL_CV,
-      severity: clamp01(1 - features.intervalCv / BOT_INTERVAL_CV),
+      severity:
+        BOT_INTERVAL_CV <= 0 ? 0 : clamp01(1 - features.intervalCv / BOT_INTERVAL_CV),
       observed: features.intervalCv,
       threshold: BOT_INTERVAL_CV,
       note: `The gaps between trades barely vary (variation ${features.intervalCv.toFixed(2)} against a threshold of ${BOT_INTERVAL_CV}).`,
@@ -190,32 +258,59 @@ function readingsOf(features: Features): Reading[] {
       kind: "size-regularity",
       weight: 2,
       unit: "coefficient of variation",
-      fires: features.sizeCv < BOT_SIZE_CV,
-      severity: clamp01(1 - features.sizeCv / BOT_SIZE_CV),
-      observed: features.sizeCv,
+      measured: features.sizeCv !== null,
+      fires: features.sizeCv !== null && features.sizeCv < BOT_SIZE_CV,
+      severity:
+        features.sizeCv === null || BOT_SIZE_CV <= 0
+          ? 0
+          : clamp01(1 - features.sizeCv / BOT_SIZE_CV),
+      observed: features.sizeCv ?? 0,
       threshold: BOT_SIZE_CV,
-      note: `Trade sizes are near identical (variation ${features.sizeCv.toFixed(2)} against a threshold of ${BOT_SIZE_CV}).`,
-      humanNote: `Trade sizes vary like a person's (variation ${features.sizeCv.toFixed(2)} against a threshold of ${BOT_SIZE_CV}).`,
+      note:
+        features.sizeCv === null
+          ? "The sizes of the trades could not be compared, because no price was found for them."
+          : `Trade sizes are near identical (variation ${features.sizeCv.toFixed(2)} against a threshold of ${BOT_SIZE_CV}).`,
+      humanNote:
+        features.sizeCv === null
+          ? "The sizes of the trades could not be compared, because no price was found for them."
+          : `Trade sizes vary like a person's (variation ${features.sizeCv.toFixed(2)} against a threshold of ${BOT_SIZE_CV}).`,
     },
     {
       kind: "size-concentration",
       weight: 2,
       unit: "share of trades",
-      fires: features.sizeConcentration > BOT_SIZE_CONCENTRATION,
-      severity: clamp01(
-        (features.sizeConcentration - BOT_SIZE_CONCENTRATION) / (1 - BOT_SIZE_CONCENTRATION),
-      ),
-      observed: features.sizeConcentration,
+      measured: features.sizeConcentration !== null,
+      fires:
+        features.sizeConcentration !== null &&
+        features.sizeConcentration > BOT_SIZE_CONCENTRATION,
+      severity:
+        features.sizeConcentration === null
+          ? 0
+          : clamp01(
+              (features.sizeConcentration - BOT_SIZE_CONCENTRATION) /
+                (1 - BOT_SIZE_CONCENTRATION),
+            ),
+      observed: features.sizeConcentration ?? 0,
       threshold: BOT_SIZE_CONCENTRATION,
-      note: `${(features.sizeConcentration * 100).toFixed(0)}% of the trades repeat the same size, which reads as a fixed amount rather than a decision each time.`,
-      humanNote: `Only ${(features.sizeConcentration * 100).toFixed(0)}% of the trades repeat the same size, so each one was a separate decision.`,
+      note:
+        features.sizeConcentration === null
+          ? "The sizes of the trades could not be compared, because no price was found for them."
+          : `${(features.sizeConcentration * 100).toFixed(0)}% of the trades repeat the same size, which reads as a fixed amount rather than a decision each time.`,
+      humanNote:
+        features.sizeConcentration === null
+          ? "The sizes of the trades could not be compared, because no price was found for them."
+          : `Only ${(features.sizeConcentration * 100).toFixed(0)}% of the trades repeat the same size, so each one was a separate decision.`,
     },
     {
       kind: "hour-spread",
       weight: 1,
       unit: "normalized entropy",
+      measured: true,
       fires: features.hourOfDayEntropy < BOT_MIN_HOUR_ENTROPY,
-      severity: clamp01(1 - features.hourOfDayEntropy / BOT_MIN_HOUR_ENTROPY),
+      severity:
+        BOT_MIN_HOUR_ENTROPY <= 0
+          ? 0
+          : clamp01(1 - features.hourOfDayEntropy / BOT_MIN_HOUR_ENTROPY),
       observed: features.hourOfDayEntropy,
       threshold: BOT_MIN_HOUR_ENTROPY,
       note: `Trading is confined to a narrow band of the day (spread ${features.hourOfDayEntropy.toFixed(2)} against a threshold of ${BOT_MIN_HOUR_ENTROPY}).`,
@@ -225,8 +320,10 @@ function readingsOf(features: Features): Reading[] {
       kind: "gas-price-regularity",
       weight: 2,
       unit: "coefficient of variation",
+      measured: true,
       fires: features.gasPriceCv < BOT_GAS_PRICE_CV,
-      severity: clamp01(1 - features.gasPriceCv / BOT_GAS_PRICE_CV),
+      severity:
+        BOT_GAS_PRICE_CV <= 0 ? 0 : clamp01(1 - features.gasPriceCv / BOT_GAS_PRICE_CV),
       observed: features.gasPriceCv,
       threshold: BOT_GAS_PRICE_CV,
       note: `Gas price barely moves across trades (variation ${features.gasPriceCv.toFixed(2)} against a threshold of ${BOT_GAS_PRICE_CV}), the sign of one fixed gas policy.`,
@@ -236,19 +333,33 @@ function readingsOf(features: Features): Reading[] {
       kind: "method-repetition",
       weight: 2,
       unit: "share of trades",
-      fires: features.methodDiversity > BOT_METHOD_CONCENTRATION,
-      severity: clamp01(
-        (features.methodDiversity - BOT_METHOD_CONCENTRATION) / (1 - BOT_METHOD_CONCENTRATION),
-      ),
-      observed: features.methodDiversity,
+      measured: features.methodDiversity !== null,
+      fires:
+        features.methodDiversity !== null &&
+        features.methodDiversity > BOT_METHOD_CONCENTRATION,
+      severity:
+        features.methodDiversity === null
+          ? 0
+          : clamp01(
+              (features.methodDiversity - BOT_METHOD_CONCENTRATION) /
+                (1 - BOT_METHOD_CONCENTRATION),
+            ),
+      observed: features.methodDiversity ?? 0,
       threshold: BOT_METHOD_CONCENTRATION,
-      note: `One contract method accounts for ${(features.methodDiversity * 100).toFixed(0)}% of the trades, the shape of a single program.`,
-      humanNote: `No single contract method dominates the trades (the busiest one is ${(features.methodDiversity * 100).toFixed(0)}% of them).`,
+      note:
+        features.methodDiversity === null
+          ? "The methods the wallet called could not be compared, because too few of them were named."
+          : `One contract method accounts for ${(features.methodDiversity * 100).toFixed(0)}% of the trades, the shape of a single program.`,
+      humanNote:
+        features.methodDiversity === null
+          ? "The methods the wallet called could not be compared, because too few of them were named."
+          : `No single contract method dominates the trades (the busiest one is ${(features.methodDiversity * 100).toFixed(0)}% of them).`,
     },
     {
       kind: "trade-rate",
       weight: 2,
       unit: "trades per day",
+      measured: true,
       fires: features.tradesPerDay > BOT_TRADES_PER_DAY,
       severity: tradeRateSeverity,
       observed: features.tradesPerDay,

@@ -17,26 +17,42 @@ export const MIN_TRADES_FOR_VERDICT = 12;
  */
 export const MIN_SWAPS_FOR_SWAP_SAMPLE = 3;
 
+/**
+ * How many priced trades a wallet needs before its sizes are measured.
+ *
+ * Below this, the size readings are not taken. A bot trades the tokens
+ * that are moving now, which is exactly what the price feed does not
+ * cover, so a wallet with no priced trades would otherwise look as though
+ * it traded in identical sizes.
+ */
+export const MIN_PRICED_SAMPLE = 3;
+
+/**
+ * How many named methods a wallet needs before its method spread is
+ * measured.
+ */
+export const MIN_METHOD_SAMPLE = 3;
+
 /** A wallet trading more often than this many times a day is not a person. */
-export const BOT_TRADES_PER_DAY = 40;
+export const BOT_TRADES_PER_DAY = 58.672875436554136;
 
 /** Inter-trade gap variation below this reads as machine timing. */
-export const BOT_INTERVAL_CV = 0.35;
+export const BOT_INTERVAL_CV = 2.699659980376012;
 
 /** Trade size variation below this reads as machine sizing. */
-export const BOT_SIZE_CV = 0.25;
+export const BOT_SIZE_CV = 0;
 
 /** Share of trades repeating the most common size that reads as machine sizing. */
 export const BOT_SIZE_CONCENTRATION = 0.6;
 
 /** Gas price variation below this reads as a machine reusing one gas policy. */
-export const BOT_GAS_PRICE_CV = 0.1;
+export const BOT_GAS_PRICE_CV = 0;
 
 /** One method used for nearly every trade reads as one bot program. */
-export const BOT_METHOD_CONCENTRATION = 0.9;
+export const BOT_METHOD_CONCENTRATION = 0.9494949494949495;
 
 /** Hour-of-day entropy below this reads as a machine that never sleeps. */
-export const BOT_MIN_HOUR_ENTROPY = 0.35;
+export const BOT_MIN_HOUR_ENTROPY = 0;
 
 function median(values: number[]): number {
   if (values.length === 0) return 0;
@@ -140,12 +156,21 @@ export function computeFeatures(trades: TradeRecord[]): Features {
     first && last ? Math.max(1, last.blockTimestamp - first.blockTimestamp) : 1;
   const tradesPerDay = (sorted.length / spanSeconds) * 86400;
 
-  const methods = sorted.map((trade) => trade.method ?? "unknown");
+  // The method of a trade is known only when the explorer could name it.
+  // A trade whose method is unknown is left out, because a wallet whose
+  // methods are all unknown would look perfectly uniform.
+  const knownMethods = sorted
+    .map((trade) => trade.method)
+    .filter((method): method is string => method !== null);
   const methodCounts = new Map<string, number>();
-  for (const method of methods) {
+  for (const method of knownMethods) {
     methodCounts.set(method, (methodCounts.get(method) ?? 0) + 1);
   }
   const topMethodCount = Math.max(0, ...methodCounts.values());
+  const methodDiversity =
+    knownMethods.length >= MIN_METHOD_SAMPLE
+      ? topMethodCount / knownMethods.length
+      : null;
 
   const outLegs = sorted.flatMap((trade) =>
     trade.legs.filter((leg) => leg.direction === "out"),
@@ -177,12 +202,13 @@ export function computeFeatures(trades: TradeRecord[]): Features {
     intervalCv: coefficientOfVariation(intervals),
     p90IntervalMs: percentile(intervals, 0.9),
     medianTradeUsd: median(volumes),
-    sizeCv: coefficientOfVariation(volumes),
-    sizeConcentration: sizeConcentration(volumes),
+    sizeCv: volumes.length >= MIN_PRICED_SAMPLE ? coefficientOfVariation(volumes) : null,
+    sizeConcentration:
+      volumes.length >= MIN_PRICED_SAMPLE ? sizeConcentration(volumes) : null,
     hourOfDayEntropy: hourOfDayEntropy(sorted.map((trade) => trade.blockTimestamp)),
     distinctTokens: new Set(outLegs.map((leg) => leg.token)).size,
     gasPriceCv: coefficientOfVariation(gasPrices),
-    methodDiversity: sorted.length === 0 ? 0 : topMethodCount / sorted.length,
+    methodDiversity,
     buyRatio: sorted.length === 0 ? 0 : buys / sorted.length,
     totalVolumeUsd: volumes.reduce((sum, value) => sum + value, 0),
   };

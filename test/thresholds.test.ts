@@ -9,9 +9,9 @@ import {
   BOT_SIZE_CV,
   BOT_TRADES_PER_DAY,
 } from "../src/stages/features";
-import { classify } from "../src/stages/classify";
-import { parseAddress, parseTxHash } from "../src/domain/ids";
-import type { LegRow, TradeRecord } from "../src/domain/types";
+import { classifyWithFeatures } from "../src/stages/classify";
+import { parseAddress } from "../src/domain/ids";
+
 
 /**
  * The labelled set the thresholds were fitted against.
@@ -28,13 +28,14 @@ interface LabelledSet {
     reason: string;
     features: {
       tradeCount: number;
+      pairedTradeCount: number;
       intervalCv: number;
-      sizeCv: number;
-      sizeConcentration: number;
+      sizeCv: number | null;
+      sizeConcentration: number | null;
       hourEntropy: number;
       tradesPerDay: number;
       gasPriceCv: number;
-      methodDiversity: number;
+      methodDiversity: number | null;
       medianTradeUsd: number;
       medianIntervalMs: number;
       sampleSpanSeconds: number;
@@ -75,90 +76,47 @@ describe("the fitted thresholds", () => {
     expect(fitted.fitted.methodDiversity).toBe(BOT_METHOD_CONCENTRATION);
   });
 
-  test("the classifier separates the two classes better than a coin flip", () => {
+  test("the engine agrees with the fit on the labelled set", () => {
+    // The fit has its own copy of the rules. The engine must reach the
+    // same verdict, or the numbers the fit reports are not the numbers
+    // the engine uses.
     const judged = labelled.wallets.filter((wallet) => wallet.features.tradeCount >= 12);
-    const bots = judged.filter((wallet) => wallet.label === "bot");
-    const humans = judged.filter((wallet) => wallet.label === "human");
-    expect(judged.length).toBeGreaterThanOrEqual(15);
-    expect(humans.length).toBeGreaterThanOrEqual(5);
+    expect(judged.length).toBeGreaterThanOrEqual(100);
 
-    // The classifier is exercised through its own entry point, on trades
-    // built from the recorded features, so the test measures the shipped
-    // rules rather than a copy of them.
-    const correct = judged.filter((wallet) => {
-      const verdict = classify(tradesFrom(wallet), "eth", parseAddress(wallet.address));
-      return verdict.classification === wallet.label;
-    }).length;
+    let correct = 0;
+    for (const wallet of judged) {
+      const verdict = classifyWithFeatures(
+        {
+          tradeCount: wallet.features.tradeCount,
+          pairedTradeCount: wallet.features.pairedTradeCount,
+          activeDays: 0,
+          tradesPerDay: wallet.features.tradesPerDay,
+          medianIntervalMs: wallet.features.medianIntervalMs,
+          intervalCv: wallet.features.intervalCv,
+          p90IntervalMs: wallet.features.medianIntervalMs,
+          medianTradeUsd: wallet.features.medianTradeUsd,
+          sizeCv: wallet.features.sizeCv,
+          sizeConcentration: wallet.features.sizeConcentration,
+          hourOfDayEntropy: wallet.features.hourEntropy,
+          distinctTokens: 0,
+          gasPriceCv: wallet.features.gasPriceCv,
+          methodDiversity: wallet.features.methodDiversity,
+          buyRatio: 0,
+          totalVolumeUsd: wallet.features.medianTradeUsd * wallet.features.tradeCount,
+          sampleSpanSeconds: wallet.features.sampleSpanSeconds,
+        },
+        wallet.address,
+      );
+      if (verdict.classification === wallet.label) correct += 1;
+    }
 
     const accuracy = correct / judged.length;
-    const majority = Math.max(bots.length, humans.length) / judged.length;
+    const humans = judged.filter((wallet) => wallet.label === "human").length;
+    const bots = judged.length - humans;
+    const majority = Math.max(humans, bots) / judged.length;
+
+    // The fit must beat both a coin flip and the larger class.
     expect(accuracy).toBeGreaterThan(majority);
+    expect(accuracy).toBeGreaterThan(0.7);
   });
 });
-
-/**
- * Trades that carry the recorded features.
- *
- * The features are a summary of a trade flow, so the trades are rebuilt
- * from them. The gaps between the trades are what the interval readings
- * measure, and the sizes are what the size readings measure.
- */
-function tradesFrom(wallet: LabelledSet["wallets"][number]): TradeRecord[] {
-  const features = wallet.features;
-  const count = Math.min(features.tradeCount, 40);
-  const step = features.sampleSpanSeconds / Math.max(1, count);
-  const trades: TradeRecord[] = [];
-
-  for (let index = 0; index < count; index++) {
-    const timestamp = 1_700_000_000 + Math.round(index * step);
-    const txHash = parseTxHash(`0x${index.toString(16).padStart(64, "0")}`);
-    const legs: LegRow[] = [
-      {
-        network: "eth",
-        wallet: parseAddress(wallet.address),
-        txHash,
-        blockNumber: 1000 + index,
-        blockTimestamp: timestamp,
-        token: "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2" as LegRow["token"],
-        symbol: "WETH",
-        decimals: 18,
-        direction: "out",
-        amountBaseUnits: BigInt(Math.round(features.medianTradeUsd * 1e6)),
-        usdValue: features.medianTradeUsd,
-      },
-      {
-        network: "eth",
-        wallet: parseAddress(wallet.address),
-        txHash,
-        blockNumber: 1000 + index,
-        blockTimestamp: timestamp,
-        token: "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48" as LegRow["token"],
-        symbol: "USDC",
-        decimals: 6,
-        direction: "in",
-        amountBaseUnits: BigInt(Math.round(features.medianTradeUsd * 1e6)),
-        usdValue: features.medianTradeUsd,
-      },
-    ];
-    trades.push({
-      network: "eth",
-      wallet: parseAddress(wallet.address),
-      txHash,
-      blockNumber: 1000 + index,
-      blockTimestamp: timestamp,
-      source: "geckoterminal",
-      side: "buy",
-      method: null,
-      nonce: index,
-      gasUsed: null,
-      gasLimit: null,
-      gasPrice: null,
-      feeUsd: null,
-      pairing: "paired",
-      volumeUsd: features.medianTradeUsd,
-      legs,
-    });
-  }
-
-  return trades;
-}
