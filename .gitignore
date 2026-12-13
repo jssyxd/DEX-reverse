@@ -10,3 +10,4 @@ data/reports/*.png
 data/cache/
 env/
 birdEye.md
+data/dashboard.html
