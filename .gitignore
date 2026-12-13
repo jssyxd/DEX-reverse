@@ -3,3 +3,8 @@ data/
 *.db
 *.db-shm
 *.db-wal
+tools/scan-cache.json
+tools/labels-only.json
+collect-out.txt
+fetch-out.txt
+fit-out.txt

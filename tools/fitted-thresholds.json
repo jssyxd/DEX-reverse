@@ -1,0 +1,160 @@
+{
+  "labelCounts": {
+    "bots": 104,
+    "humans": 16
+  },
+  "shipped": {
+    "intervalCv": 0.35,
+    "sizeCv": 0.25,
+    "sizeConcentration": 0.6,
+    "hourEntropy": 0.35,
+    "tradesPerDay": 40,
+    "gasPriceCv": 0.1,
+    "methodDiversity": 0.9
+  },
+  "shippedEvaluation": {
+    "total": 120,
+    "correct": 51,
+    "accuracy": 0.8360655737704918,
+    "falseBot": 3,
+    "falseHuman": 7,
+    "insufficient": 59,
+    "mistakes": [
+      {
+        "address": "0x5b43453fce04b92e190f391a83136bfbecedefd1",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0x50bf934781f63028c5c8ef49c4affe19a86d99b6",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x028323a2303672ebd1833f37f4b40b4264dc5bf7",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0x11111215b72e894c60f24e91ac2c8ccb1d373911",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0xe39031f2037c0545ec5f1ded9e3d477064500dff",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0x6011b76b4b7badc0c4aa28a703a7eedc28334181",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0xb1056bf4c1dfe45e627d027f498e5338b73f206b",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0xaa8931c0c59901ff39fa6c9a2e046dbc31907b4b",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0x8e89564670087fb951c79c03c0d68055693c7aa8",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0xc0ffee722c49a8c105b0d38d32d374eb6ea1321b",
+        "label": "human",
+        "called": "bot"
+      }
+    ]
+  },
+  "fitted": {
+    "intervalCv": 4.099855024704362,
+    "sizeCv": 3.7476546913194144,
+    "sizeConcentration": 0.6,
+    "hourEntropy": 0.35,
+    "tradesPerDay": 40,
+    "gasPriceCv": 0.1,
+    "methodDiversity": 0.023255813953488372
+  },
+  "fittedEvaluation": {
+    "total": 120,
+    "correct": 58,
+    "accuracy": 0.9508196721311475,
+    "falseBot": 3,
+    "falseHuman": 0,
+    "insufficient": 59,
+    "mistakes": [
+      {
+        "address": "0x50bf934781f63028c5c8ef49c4affe19a86d99b6",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x8e89564670087fb951c79c03c0d68055693c7aa8",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0xc0ffee722c49a8c105b0d38d32d374eb6ea1321b",
+        "label": "human",
+        "called": "bot"
+      }
+    ]
+  },
+  "readings": [
+    {
+      "name": "intervalCv",
+      "threshold": 4.099855024704362,
+      "higherIsBot": false,
+      "accuracy": 0.47368421052631576,
+      "carries": false
+    },
+    {
+      "name": "sizeCv",
+      "threshold": 3.7476546913194144,
+      "higherIsBot": false,
+      "accuracy": 0.4824561403508772,
+      "carries": false
+    },
+    {
+      "name": "sizeConcentration",
+      "threshold": 0.6,
+      "higherIsBot": true,
+      "accuracy": 0.25877192982456143,
+      "carries": false
+    },
+    {
+      "name": "hourEntropy",
+      "threshold": 0.35,
+      "higherIsBot": false,
+      "accuracy": 0.5087719298245614,
+      "carries": false
+    },
+    {
+      "name": "tradesPerDay",
+      "threshold": 40,
+      "higherIsBot": true,
+      "accuracy": 0.6469298245614035,
+      "carries": false
+    },
+    {
+      "name": "gasPriceCv",
+      "threshold": 0.1,
+      "higherIsBot": false,
+      "accuracy": 0.2675438596491228,
+      "carries": false
+    },
+    {
+      "name": "methodDiversity",
+      "threshold": 0.023255813953488372,
+      "higherIsBot": true,
+      "accuracy": 0.5,
+      "carries": false
+    }
+  ]
+}

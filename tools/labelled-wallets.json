@@ -1,0 +1,2854 @@
+{
+  "wallets": [
+    {
+      "address": "0x8bb88a3eafd6ba0b6cce254c0c447c4cf5860afe",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 123,
+        "intervalCv": 1.5042905400893456,
+        "sizeCv": 2.031939497288364,
+        "sizeConcentration": 0.024390243902439025,
+        "hourEntropy": 0.5014229091416339,
+        "tradesPerDay": 460.2910602910603,
+        "medianIntervalMs": 84000,
+        "medianTradeUsd": 92.41370844321412,
+        "sampleSpanSeconds": 23088,
+        "pairedTradeCount": 123,
+        "gasPriceCv": 1.0903431623657576,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x37cc6aa9759f359efec25d3496bd8a17f486efd0",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 56,
+        "intervalCv": 1.0588533439253427,
+        "sizeCv": 0.6234369779408353,
+        "sizeConcentration": 0.017857142857142856,
+        "hourEntropy": 0.44439701499213125,
+        "tradesPerDay": 375.7688723205965,
+        "medianIntervalMs": 168000,
+        "medianTradeUsd": 654.5818358233875,
+        "sampleSpanSeconds": 12876,
+        "pairedTradeCount": 56,
+        "gasPriceCv": 0.5244286064583441,
+        "methodDiversity": 0.9642857142857143
+      }
+    },
+    {
+      "address": "0xc0604fa3b4526c9883c846bceaccb6b5d526edf2",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 171,
+        "intervalCv": 1.3745615203592314,
+        "sizeCv": 0.5089332115462086,
+        "sizeConcentration": 0.011695906432748537,
+        "hourEntropy": 0.5296840403368801,
+        "tradesPerDay": 680.5970149253732,
+        "medianIntervalMs": 72000,
+        "medianTradeUsd": 74.901800138789,
+        "sampleSpanSeconds": 21708,
+        "pairedTradeCount": 171,
+        "gasPriceCv": 0.865113803058273,
+        "methodDiversity": 0.9824561403508771
+      }
+    },
+    {
+      "address": "0x5b43453fce04b92e190f391a83136bfbecedefd1",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 401,
+        "intervalCv": 19.94509055523469,
+        "sizeCv": 1.4534333107206419,
+        "sizeConcentration": 0.0025,
+        "hourEntropy": 0.6303074645901645,
+        "tradesPerDay": 1.9207165566006668,
+        "medianIntervalMs": 36000,
+        "medianTradeUsd": 1147.3249816674552,
+        "sampleSpanSeconds": 18038268,
+        "pairedTradeCount": 401,
+        "gasPriceCv": 0.14134180793668127,
+        "methodDiversity": 0.6733167082294265
+      }
+    },
+    {
+      "address": "0xb18ee2312d3b91d58c1bc3b8febccffc87a3f23d",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 28,
+        "intervalCv": 1.3842893591320342,
+        "sizeCv": 1.3971569277543803,
+        "sizeConcentration": 0.03571428571428571,
+        "hourEntropy": 0.5797299973128208,
+        "tradesPerDay": 94.78138222849084,
+        "medianIntervalMs": 564000,
+        "medianTradeUsd": 5448.088528895765,
+        "sampleSpanSeconds": 25524,
+        "pairedTradeCount": 28,
+        "gasPriceCv": 0.45698101835161503,
+        "methodDiversity": 0.9642857142857143
+      }
+    },
+    {
+      "address": "0x50bf934781f63028c5c8ef49c4affe19a86d99b6",
+      "label": "human",
+      "reason": "moves plain coin to several addresses of its own",
+      "structure": {
+        "distinctCounterparties": 8,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 3
+      },
+      "features": {
+        "tradeCount": 21,
+        "intervalCv": 0.9316458895341658,
+        "sizeCv": 1.468288352276102,
+        "sizeConcentration": 0.047619047619047616,
+        "hourEntropy": 0.5347063348323357,
+        "tradesPerDay": 89.94646044021415,
+        "medianIntervalMs": 456000,
+        "medianTradeUsd": 1125.12900521303,
+        "sampleSpanSeconds": 20172,
+        "pairedTradeCount": 21,
+        "gasPriceCv": 0.3904511502926155,
+        "methodDiversity": 0.8571428571428571
+      }
+    },
+    {
+      "address": "0xe20446cccbfd5f9038e747f1dea8016ecbd94ae5",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 33,
+        "intervalCv": 1.0100477747422643,
+        "sizeCv": 1.0617795519512836,
+        "sizeConcentration": 0.030303030303030304,
+        "hourEntropy": 0.49002407993460817,
+        "tradesPerDay": 156.62491760052737,
+        "medianIntervalMs": 390000,
+        "medianTradeUsd": 98.6483446083919,
+        "sampleSpanSeconds": 18204,
+        "pairedTradeCount": 33,
+        "gasPriceCv": 0.35738364384188254,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x777cc339592d1949af3fd355f8df408472171e21",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 7,
+        "intervalCv": 1.0190428574585528,
+        "sizeCv": 0.8004749824218492,
+        "sizeConcentration": 0.14285714285714285,
+        "hourEntropy": 0.4253496216398724,
+        "tradesPerDay": 36.86905632772495,
+        "medianIntervalMs": 1782000,
+        "medianTradeUsd": 5744.97487583186,
+        "sampleSpanSeconds": 16404,
+        "pairedTradeCount": 7,
+        "gasPriceCv": 0.383815689231633,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0xb93e0c4e4dbcfbd63224b8c74f8528794d8f3fae",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 38,
+        "intervalCv": 1.3226049432170959,
+        "sizeCv": 0.5550422428136739,
+        "sizeConcentration": 0.02631578947368421,
+        "hourEntropy": 0.5834106603009934,
+        "tradesPerDay": 125.27472527472528,
+        "medianIntervalMs": 396000,
+        "medianTradeUsd": 292.0899464564325,
+        "sampleSpanSeconds": 26208,
+        "pairedTradeCount": 38,
+        "gasPriceCv": 1.1883253876895787,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x1f70e93e1d057428ec526f8babc8c60075b17cd4",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 23,
+        "intervalCv": 1.287100882872108,
+        "sizeCv": 0.3589627108899566,
+        "sizeConcentration": 0.043478260869565216,
+        "hourEntropy": 0.36753145383291314,
+        "tradesPerDay": 187.1186440677966,
+        "medianIntervalMs": 252000,
+        "medianTradeUsd": 5170.18438380774,
+        "sampleSpanSeconds": 10620,
+        "pairedTradeCount": 23,
+        "gasPriceCv": 0.1931871806067931,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x6315292abfe7c8884b70e14e0ac4f78e304cd8e9",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 26,
+        "intervalCv": 1.1178666429874322,
+        "sizeCv": 2.8580223529876814,
+        "sizeConcentration": 0.038461538461538464,
+        "hourEntropy": 0.47914030613775793,
+        "tradesPerDay": 124.55089820359281,
+        "medianIntervalMs": 432000,
+        "medianTradeUsd": 23.227057790217152,
+        "sampleSpanSeconds": 18036,
+        "pairedTradeCount": 26,
+        "gasPriceCv": 0.17438429345081716,
+        "methodDiversity": 0.6538461538461539
+      }
+    },
+    {
+      "address": "0x58636ecc6e495106b9901acf1532453d260bc9e1",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 125,
+        "intervalCv": 1.1062808010719507,
+        "sizeCv": 0.42975677107066523,
+        "sizeConcentration": 0.032,
+        "hourEntropy": 0.980495305921817,
+        "tradesPerDay": 109.47573287921178,
+        "medianIntervalMs": 546000,
+        "medianTradeUsd": 456.4916285870728,
+        "sampleSpanSeconds": 98652,
+        "pairedTradeCount": 125,
+        "gasPriceCv": 1.332821638792666,
+        "methodDiversity": 0.648
+      }
+    },
+    {
+      "address": "0xae2fc483527b8ef99eb5d9b44875f005ba1fae13",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 34,
+        "intervalCv": 1.6599724099995437,
+        "sizeCv": 2.2855152446487836,
+        "sizeConcentration": 0.058823529411764705,
+        "hourEntropy": 0.551799260823848,
+        "tradesPerDay": 125.21739130434783,
+        "medianIntervalMs": 252000,
+        "medianTradeUsd": 57.14415521718615,
+        "sampleSpanSeconds": 23460,
+        "pairedTradeCount": 34,
+        "gasPriceCv": 1.5106848093478038,
+        "methodDiversity": 0.14705882352941177
+      }
+    },
+    {
+      "address": "0xd02df3c8172746eead9e9933d4a837cf0e045258",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 125,
+        "intervalCv": 0.9394351204740125,
+        "sizeCv": 0.4289007401402819,
+        "sizeConcentration": 0.024,
+        "hourEntropy": 0.9727910347339965,
+        "tradesPerDay": 132.23626212165738,
+        "medianIntervalMs": 492000,
+        "medianTradeUsd": 481.6568617003483,
+        "sampleSpanSeconds": 81672,
+        "pairedTradeCount": 125,
+        "gasPriceCv": 1.4459179250230474,
+        "methodDiversity": 0.568
+      }
+    },
+    {
+      "address": "0xed0822826e171518281244b7f730a411ac550b83",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 125,
+        "intervalCv": 0.9444474337694895,
+        "sizeCv": 0.4238017396010291,
+        "sizeConcentration": 0.024,
+        "hourEntropy": 0.9402050569656435,
+        "tradesPerDay": 112.14953271028038,
+        "medianIntervalMs": 612000,
+        "medianTradeUsd": 453.98774430903035,
+        "sampleSpanSeconds": 96300,
+        "pairedTradeCount": 125,
+        "gasPriceCv": 1.301661840788742,
+        "methodDiversity": 0.696
+      }
+    },
+    {
+      "address": "0x2187380a5459174d3456081d237f1bdac26cb9b4",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 125,
+        "intervalCv": 0.9809405205528239,
+        "sizeCv": 0.3795566298487868,
+        "sizeConcentration": 0.032,
+        "hourEntropy": 0.9613485847273565,
+        "tradesPerDay": 132.06162876008804,
+        "medianIntervalMs": 420000,
+        "medianTradeUsd": 493.58338573390023,
+        "sampleSpanSeconds": 81780,
+        "pairedTradeCount": 125,
+        "gasPriceCv": 1.1359997243000832,
+        "methodDiversity": 0.624
+      }
+    },
+    {
+      "address": "0x028323a2303672ebd1833f37f4b40b4264dc5bf7",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 16,
+        "intervalCv": 0.8737947415938653,
+        "sizeCv": 2.2620645086558757,
+        "sizeConcentration": 0.0625,
+        "hourEntropy": 0.5233188864620604,
+        "tradesPerDay": 63.22722283205268,
+        "medianIntervalMs": 828000,
+        "medianTradeUsd": 34.8255671282992,
+        "sampleSpanSeconds": 21864,
+        "pairedTradeCount": 16,
+        "gasPriceCv": 0.18105154364414505,
+        "methodDiversity": 0.8125
+      }
+    },
+    {
+      "address": "0xa64de29b9ad210165cfb9bf3a8d8134aa3611467",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 126,
+        "intervalCv": 1.2460229664825129,
+        "sizeCv": 0.4277149188435134,
+        "sizeConcentration": 0.007936507936507936,
+        "hourEntropy": 0.949033455459244,
+        "tradesPerDay": 92.95081967213115,
+        "medianIntervalMs": 612000,
+        "medianTradeUsd": 408.791443929044,
+        "sampleSpanSeconds": 117120,
+        "pairedTradeCount": 126,
+        "gasPriceCv": 1.3705365074879752,
+        "methodDiversity": 0.6825396825396826
+      }
+    },
+    {
+      "address": "0xf83534338a5c03e1b73a39581d0cce2cd748881b",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 126,
+        "intervalCv": 1.1572498581096757,
+        "sizeCv": 0.4382172848959964,
+        "sizeConcentration": 0.007936507936507936,
+        "hourEntropy": 0.9686279597750118,
+        "tradesPerDay": 101.8982365494777,
+        "medianIntervalMs": 660000,
+        "medianTradeUsd": 400.66778103357217,
+        "sampleSpanSeconds": 106836,
+        "pairedTradeCount": 126,
+        "gasPriceCv": 1.4971417411225099,
+        "methodDiversity": 0.753968253968254
+      }
+    },
+    {
+      "address": "0xc6a1bc20be0704d5dff05d9b43d768bc2528a71c",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 126,
+        "intervalCv": 1.227267933754591,
+        "sizeCv": 0.402457537019587,
+        "sizeConcentration": 0.015873015873015872,
+        "hourEntropy": 0.9768768487663003,
+        "tradesPerDay": 109.03846153846155,
+        "medianIntervalMs": 624000,
+        "medianTradeUsd": 440.31042724081976,
+        "sampleSpanSeconds": 99840,
+        "pairedTradeCount": 126,
+        "gasPriceCv": 1.3681485609097777,
+        "methodDiversity": 0.7222222222222222
+      }
+    },
+    {
+      "address": "0x0dbffe1b15f9fe731e5e4f1d44b8ca616b544b22",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 125,
+        "intervalCv": 1.03148193156427,
+        "sizeCv": 0.4149681768522629,
+        "sizeConcentration": 0.048,
+        "hourEntropy": 0.960893961335362,
+        "tradesPerDay": 104.66333294569135,
+        "medianIntervalMs": 552000,
+        "medianTradeUsd": 468.09018800227346,
+        "sampleSpanSeconds": 103188,
+        "pairedTradeCount": 125,
+        "gasPriceCv": 1.3698544188375468,
+        "methodDiversity": 0.64
+      }
+    },
+    {
+      "address": "0x31be1ddca9203f162f257f3c4307371601784d39",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 125,
+        "intervalCv": 0.7919194151997428,
+        "sizeCv": 0.42840132719543755,
+        "sizeConcentration": 0.016,
+        "hourEntropy": 0.9806086007481288,
+        "tradesPerDay": 119.0633681703929,
+        "medianIntervalMs": 522000,
+        "medianTradeUsd": 424.20216409766357,
+        "sampleSpanSeconds": 90708,
+        "pairedTradeCount": 125,
+        "gasPriceCv": 1.2508695759957629,
+        "methodDiversity": 0.672
+      }
+    },
+    {
+      "address": "0x3f25124266234754ddc6c08b8951946329c0c88a",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 125,
+        "intervalCv": 0.9715598319156022,
+        "sizeCv": 0.4415428757646787,
+        "sizeConcentration": 0.024,
+        "hourEntropy": 0.9585922693694613,
+        "tradesPerDay": 112.85266457680251,
+        "medianIntervalMs": 576000,
+        "medianTradeUsd": 388.73655175370646,
+        "sampleSpanSeconds": 95700,
+        "pairedTradeCount": 125,
+        "gasPriceCv": 1.0607146095890139,
+        "methodDiversity": 0.736
+      }
+    },
+    {
+      "address": "0x0874c21fdb6522214d29569ddfff183b07ef075e",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 126,
+        "intervalCv": 0.9591612730711818,
+        "sizeCv": 0.39531924317508743,
+        "sizeConcentration": 0.031746031746031744,
+        "hourEntropy": 0.9834985363474954,
+        "tradesPerDay": 108.88142102736437,
+        "medianIntervalMs": 600000,
+        "medianTradeUsd": 475.13354284449514,
+        "sampleSpanSeconds": 99984,
+        "pairedTradeCount": 126,
+        "gasPriceCv": 1.4802419967314182,
+        "methodDiversity": 0.5873015873015873
+      }
+    },
+    {
+      "address": "0x13c2e85715d8f6fcd48518eccd74ee1dc272ecb8",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 14,
+        "intervalCv": 1.0657925618424817,
+        "sizeCv": 3.083841204161134,
+        "sizeConcentration": 0.07142857142857142,
+        "hourEntropy": 0.3767526284681241,
+        "tradesPerDay": 72.46585190510424,
+        "medianIntervalMs": 1032000,
+        "medianTradeUsd": 3.759856039973025,
+        "sampleSpanSeconds": 16692,
+        "pairedTradeCount": 14,
+        "gasPriceCv": 0.1255168163647473,
+        "methodDiversity": 0.5714285714285714
+      }
+    },
+    {
+      "address": "0xabb2acd3be814a80e502575d6c1dc5f789e9cd10",
+      "label": "human",
+      "reason": "moves plain coin to several addresses of its own",
+      "structure": {
+        "distinctCounterparties": 23,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 17
+      },
+      "features": {
+        "tradeCount": 11,
+        "intervalCv": 1.6557685681361871,
+        "sizeCv": 3.1371954101560737,
+        "sizeConcentration": 0.09090909090909091,
+        "hourEntropy": 0.46196194822020076,
+        "tradesPerDay": 50.478011472275334,
+        "medianIntervalMs": 480000,
+        "medianTradeUsd": 72.4022859906611,
+        "sampleSpanSeconds": 18828,
+        "pairedTradeCount": 11,
+        "gasPriceCv": 0.14098870827857318,
+        "methodDiversity": 0.6363636363636364
+      }
+    },
+    {
+      "address": "0x734e9b89818e25d3c6be8f5a02721aa10f0ebd54",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 125,
+        "intervalCv": 0.9608018458414702,
+        "sizeCv": 0.4305319146796127,
+        "sizeConcentration": 0.056,
+        "hourEntropy": 0.9649845630609265,
+        "tradesPerDay": 110.63306699446835,
+        "medianIntervalMs": 510000,
+        "medianTradeUsd": 430.3977299251681,
+        "sampleSpanSeconds": 97620,
+        "pairedTradeCount": 125,
+        "gasPriceCv": 1.1499275747917121,
+        "methodDiversity": 0.672
+      }
+    },
+    {
+      "address": "0x783212944ad54e98036bd5fbe873bf3bd294324f",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 125,
+        "intervalCv": 0.8778935999952143,
+        "sizeCv": 0.43674446073215867,
+        "sizeConcentration": 0.016,
+        "hourEntropy": 0.9594632248397355,
+        "tradesPerDay": 115.38461538461539,
+        "medianIntervalMs": 576000,
+        "medianTradeUsd": 473.4441254502382,
+        "sampleSpanSeconds": 93600,
+        "pairedTradeCount": 125,
+        "gasPriceCv": 1.3283167488810963,
+        "methodDiversity": 0.576
+      }
+    },
+    {
+      "address": "0x58d92a292546f8b5a421ee1a917bae0aacf2410a",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 13,
+        "intervalCv": 0.7772815877574012,
+        "sizeCv": 0.6819655219617146,
+        "sizeConcentration": 0.07692307692307693,
+        "hourEntropy": 0.13508991503885642,
+        "tradesPerDay": 325,
+        "medianIntervalMs": 234000,
+        "medianTradeUsd": 1093.38294287002,
+        "sampleSpanSeconds": 3456,
+        "pairedTradeCount": 13,
+        "gasPriceCv": 0.10895914023717898,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x87bc63ed17be045a35a7e4a8ad53bc95a8981b9a",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 7,
+        "intervalCv": 1.0139397505583845,
+        "sizeCv": 0.7709598685467823,
+        "sizeConcentration": 0.14285714285714285,
+        "hourEntropy": 0.3007185976481401,
+        "tradesPerDay": 49.411764705882355,
+        "medianIntervalMs": 1212000,
+        "medianTradeUsd": 7474.65413536263,
+        "sampleSpanSeconds": 12240,
+        "pairedTradeCount": 7,
+        "gasPriceCv": 0.19333170416925455,
+        "methodDiversity": 0.8571428571428571
+      }
+    },
+    {
+      "address": "0x56c262027e0de4aea31d2489529cb25d23e58a8b",
+      "label": "human",
+      "reason": "moves plain coin to several addresses of its own",
+      "structure": {
+        "distinctCounterparties": 16,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 9
+      },
+      "features": {
+        "tradeCount": 12,
+        "intervalCv": 2.0022557855788303,
+        "sizeCv": 1.5223623048139745,
+        "sizeConcentration": 0.08333333333333333,
+        "hourEntropy": 0.4910899853670931,
+        "tradesPerDay": 21.016784237411823,
+        "medianIntervalMs": 912000,
+        "medianTradeUsd": 45.90591784616955,
+        "sampleSpanSeconds": 49332,
+        "pairedTradeCount": 12,
+        "gasPriceCv": 0.12393487513620002,
+        "methodDiversity": 0.4166666666666667
+      }
+    },
+    {
+      "address": "0x654fae4aa229d104cabead47e56703f58b174be4",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 12,
+        "intervalCv": 1.9745188427261684,
+        "sizeCv": 0.4960463136321317,
+        "sizeConcentration": 0.08333333333333333,
+        "hourEntropy": 0.39094785400723414,
+        "tradesPerDay": 80.59701492537313,
+        "medianIntervalMs": 0,
+        "medianTradeUsd": 376803.026659327,
+        "sampleSpanSeconds": 12864,
+        "pairedTradeCount": 12,
+        "gasPriceCv": 0.28604188868447894,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x6bed325f5e287f45e2ce2f8c3dc40d4bf3913821",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 126,
+        "intervalCv": 1.3609688340902895,
+        "sizeCv": 0.43424579011614933,
+        "sizeConcentration": 0.015873015873015872,
+        "hourEntropy": 0.9808369131649419,
+        "tradesPerDay": 104.06056434962147,
+        "medianIntervalMs": 528000,
+        "medianTradeUsd": 406.00363003079394,
+        "sampleSpanSeconds": 104616,
+        "pairedTradeCount": 126,
+        "gasPriceCv": 1.3352659395963289,
+        "methodDiversity": 0.7142857142857143
+      }
+    },
+    {
+      "address": "0x8ef349a4f1ec9e1f7e61a58d3efe4f995ecaf5f5",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 11,
+        "intervalCv": 1.16241061353505,
+        "sizeCv": 0.7313779796536669,
+        "sizeConcentration": 0.09090909090909091,
+        "hourEntropy": 0.28837299003180605,
+        "tradesPerDay": 91.34948096885813,
+        "medianIntervalMs": 564000,
+        "medianTradeUsd": 868.914114847493,
+        "sampleSpanSeconds": 10404,
+        "pairedTradeCount": 11,
+        "gasPriceCv": 0.15077670340197402,
+        "methodDiversity": 0.9090909090909091
+      }
+    },
+    {
+      "address": "0x62590f84ebdc8e02fd18ed5e513e9f72e084723e",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 125,
+        "intervalCv": 0.8650560316460514,
+        "sizeCv": 0.402632562485669,
+        "sizeConcentration": 0.04,
+        "hourEntropy": 0.9795107675894204,
+        "tradesPerDay": 118.85895404120444,
+        "medianIntervalMs": 522000,
+        "medianTradeUsd": 441.9050750044191,
+        "sampleSpanSeconds": 90864,
+        "pairedTradeCount": 125,
+        "gasPriceCv": 1.3375557327217518,
+        "methodDiversity": 0.68
+      }
+    },
+    {
+      "address": "0xa67d7eb4dc68fa6ce8e34ef8cadaf075b9893fbb",
+      "label": "human",
+      "reason": "moves plain coin to several addresses of its own",
+      "structure": {
+        "distinctCounterparties": 26,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 17
+      },
+      "features": {
+        "tradeCount": 10,
+        "intervalCv": 0.9560944788974524,
+        "sizeCv": 2.46679492962858,
+        "sizeConcentration": 0.1,
+        "hourEntropy": 0.5335789211550196,
+        "tradesPerDay": 39.56043956043956,
+        "medianIntervalMs": 1704000,
+        "medianTradeUsd": 30.59882020682695,
+        "sampleSpanSeconds": 21840,
+        "pairedTradeCount": 10,
+        "gasPriceCv": 0.12381697204556495,
+        "methodDiversity": 0.6
+      }
+    },
+    {
+      "address": "0xc4717530ea554fee85735ec28dccc0972dd7e2f1",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 9,
+        "intervalCv": 1.3286376707255807,
+        "sizeCv": 1.5532766061602914,
+        "sizeConcentration": 0.1111111111111111,
+        "hourEntropy": 0.3155133040675194,
+        "tradesPerDay": 65.9877800407332,
+        "medianIntervalMs": 792000,
+        "medianTradeUsd": 73.3618851511426,
+        "sampleSpanSeconds": 11784,
+        "pairedTradeCount": 9,
+        "gasPriceCv": 0.16462215237359204,
+        "methodDiversity": 0.7777777777777778
+      }
+    },
+    {
+      "address": "0xb8d5043652fb4860db6c666007aa847649141462",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 90,
+        "intervalCv": 1.0263252100140152,
+        "sizeCv": 0.2849643994780013,
+        "sizeConcentration": 0.011111111111111112,
+        "hourEntropy": 0.9435668040432983,
+        "tradesPerDay": 32.40162008100405,
+        "medianIntervalMs": 1500000,
+        "medianTradeUsd": 52.925368816791234,
+        "sampleSpanSeconds": 239988,
+        "pairedTradeCount": 90,
+        "gasPriceCv": 1.4495506994479002,
+        "methodDiversity": 0.9888888888888889
+      }
+    },
+    {
+      "address": "0x945a03b8bd40fa82033c21a67d42df56af549251",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 7,
+        "intervalCv": 0.9894087826148721,
+        "sizeCv": 0.5149627195170681,
+        "sizeConcentration": 0.14285714285714285,
+        "hourEntropy": 0.40182902104157386,
+        "tradesPerDay": 62.531017369727046,
+        "medianIntervalMs": 1230000,
+        "medianTradeUsd": 5605.90048986289,
+        "sampleSpanSeconds": 9672,
+        "pairedTradeCount": 7,
+        "gasPriceCv": 0.16997510827687867,
+        "methodDiversity": 0.8571428571428571
+      }
+    },
+    {
+      "address": "0xa5a5491bca93dd4c076e4906e79e7673f4a5a142",
+      "label": "human",
+      "reason": "moves plain coin to several addresses of its own",
+      "structure": {
+        "distinctCounterparties": 25,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 18
+      },
+      "features": {
+        "tradeCount": 10,
+        "intervalCv": 1.2995078736412196,
+        "sizeCv": 2.8485126960433904,
+        "sizeConcentration": 0.1,
+        "hourEntropy": 0.42769467517678644,
+        "tradesPerDay": 47.524752475247524,
+        "medianIntervalMs": 708000,
+        "medianTradeUsd": 20.56984290355535,
+        "sampleSpanSeconds": 18180,
+        "pairedTradeCount": 10,
+        "gasPriceCv": 0.12866649667214086,
+        "methodDiversity": 0.7
+      }
+    },
+    {
+      "address": "0x758ece59530015244d6f94af538b61c242c0f865",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 9,
+        "intervalCv": 1.3720040194507825,
+        "sizeCv": 0.8453249228383265,
+        "sizeConcentration": 0.5,
+        "hourEntropy": 0.545971386763123,
+        "tradesPerDay": 0.6643224014024584,
+        "medianIntervalMs": 55104000,
+        "medianTradeUsd": 3208.647060082298,
+        "sampleSpanSeconds": 1170516,
+        "pairedTradeCount": 2,
+        "gasPriceCv": 0.2253416503346241,
+        "methodDiversity": 0.7777777777777778
+      }
+    },
+    {
+      "address": "0x6214f59748490c92424706a66c4f21f959909623",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 9,
+        "intervalCv": 1.5956279144753078,
+        "sizeCv": 1.5057968046901673,
+        "sizeConcentration": 0.1111111111111111,
+        "hourEntropy": 0.4005685254394353,
+        "tradesPerDay": 43.81338742393509,
+        "medianIntervalMs": 900000,
+        "medianTradeUsd": 742.742947152271,
+        "sampleSpanSeconds": 17748,
+        "pairedTradeCount": 9,
+        "gasPriceCv": 0.5475790596951431,
+        "methodDiversity": 0.4444444444444444
+      }
+    },
+    {
+      "address": "0xebedc8e9ff409b23dd251f87ccbffa8075f87255",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 9,
+        "intervalCv": 0.8190529597437836,
+        "sizeCv": 0.7076179325350627,
+        "sizeConcentration": 0.1111111111111111,
+        "hourEntropy": 0.16667628282421515,
+        "tradesPerDay": 238.23529411764707,
+        "medianIntervalMs": 294000,
+        "medianTradeUsd": 10218.9297026724,
+        "sampleSpanSeconds": 3264,
+        "pairedTradeCount": 9,
+        "gasPriceCv": 0.1171300744232716,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x0c8c5891a41078cef36970932d5c05dc1de7288b",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 69,
+        "intervalCv": 1.6708520256519337,
+        "sizeCv": 4.934542382608548,
+        "sizeConcentration": 0.014492753623188406,
+        "hourEntropy": 0.4494022311106741,
+        "tradesPerDay": 422.80851063829783,
+        "medianIntervalMs": 126000,
+        "medianTradeUsd": 49.09012733606182,
+        "sampleSpanSeconds": 14100,
+        "pairedTradeCount": 69,
+        "gasPriceCv": 4.638274511171937,
+        "methodDiversity": 0.10144927536231885
+      }
+    },
+    {
+      "address": "0x9c452fe1842126948bc2c21d7b288731efec5dcc",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 8,
+        "intervalCv": 0.6157288633695073,
+        "sizeCv": 0.5511664801939752,
+        "sizeConcentration": 0.125,
+        "hourEntropy": 0.11855373803255764,
+        "tradesPerDay": 208.69565217391303,
+        "medianIntervalMs": 468000,
+        "medianTradeUsd": 8048.039001595085,
+        "sampleSpanSeconds": 3312,
+        "pairedTradeCount": 8,
+        "gasPriceCv": 0.14885117998197325,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0xeefc3ae6501541d549c1a61258672fa7e8fe2626",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 8,
+        "intervalCv": 1.147320024497629,
+        "sizeCv": 0.4859077158472787,
+        "sizeConcentration": 0.125,
+        "hourEntropy": 0.1769432409385091,
+        "tradesPerDay": 102.30905861456482,
+        "medianIntervalMs": 336000,
+        "medianTradeUsd": 725.2496122913606,
+        "sampleSpanSeconds": 6756,
+        "pairedTradeCount": 8,
+        "gasPriceCv": 0.12709161745636469,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x1d042c727d3f0b228a7438378e531773d1d8e353",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 9,
+        "intervalCv": 1.2952180521361187,
+        "sizeCv": 1.9901239209860417,
+        "sizeConcentration": 0.1111111111111111,
+        "hourEntropy": 0.4792099658565504,
+        "tradesPerDay": 33.027522935779814,
+        "medianIntervalMs": 1806000,
+        "medianTradeUsd": 60.4449274540147,
+        "sampleSpanSeconds": 23544,
+        "pairedTradeCount": 9,
+        "gasPriceCv": 0.9296280397493426,
+        "methodDiversity": 0.3333333333333333
+      }
+    },
+    {
+      "address": "0x370a7e2d300c14d79d4a7ee07aaca46c4b3012cf",
+      "label": "human",
+      "reason": "moves plain coin to several addresses of its own",
+      "structure": {
+        "distinctCounterparties": 25,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 19
+      },
+      "features": {
+        "tradeCount": 9,
+        "intervalCv": 1.3495791936748285,
+        "sizeCv": 2.1092113919162716,
+        "sizeConcentration": 0.1111111111111111,
+        "hourEntropy": 0.4490361458806645,
+        "tradesPerDay": 32.4,
+        "medianIntervalMs": 1302000,
+        "medianTradeUsd": 57.7144881789356,
+        "sampleSpanSeconds": 24000,
+        "pairedTradeCount": 9,
+        "gasPriceCv": 0.05833821316251378,
+        "methodDiversity": 0.5555555555555556
+      }
+    },
+    {
+      "address": "0x8130cb015aa5a90e9bc40577bf278d019ab7100c",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 78,
+        "intervalCv": 1.0672047061858976,
+        "sizeCv": 0.2721075626899033,
+        "sizeConcentration": 0.01282051282051282,
+        "hourEntropy": 0.9440530028849654,
+        "tradesPerDay": 28.622394373375467,
+        "medianIntervalMs": 1560000,
+        "medianTradeUsd": 50.738700430261225,
+        "sampleSpanSeconds": 235452,
+        "pairedTradeCount": 78,
+        "gasPriceCv": 1.4444968832315601,
+        "methodDiversity": 0.9871794871794872
+      }
+    },
+    {
+      "address": "0x6de947892f7726c0e241110be285e05b3b9d71cb",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 8,
+        "intervalCv": 1.1657041915922417,
+        "sizeCv": 0.8818874312048779,
+        "sizeConcentration": 0.125,
+        "hourEntropy": 0.3950475329240406,
+        "tradesPerDay": 33.122484186313976,
+        "medianIntervalMs": 1476000,
+        "medianTradeUsd": 668.0397875326864,
+        "sampleSpanSeconds": 20868,
+        "pairedTradeCount": 8,
+        "gasPriceCv": 0.3867714263872282,
+        "methodDiversity": 0.625
+      }
+    },
+    {
+      "address": "0x11111215b72e894c60f24e91ac2c8ccb1d373911",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 24,
+        "intervalCv": 2.2486181637336635,
+        "sizeCv": 1.6244355079924568,
+        "sizeConcentration": 0.125,
+        "hourEntropy": 0.5636459001986458,
+        "tradesPerDay": 0.32438764323366426,
+        "medianIntervalMs": 264000,
+        "medianTradeUsd": 99.8519292839155,
+        "sampleSpanSeconds": 6392352,
+        "pairedTradeCount": 24,
+        "gasPriceCv": 1.2213097472890635,
+        "methodDiversity": 0.6666666666666666
+      }
+    },
+    {
+      "address": "0xff5910ab899d4d8ca4ff3b99f93a62bddbeda77e",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 7,
+        "intervalCv": 0.8456537951822249,
+        "sizeCv": 0.9241578268371915,
+        "sizeConcentration": 0.14285714285714285,
+        "hourEntropy": 0.1882503005053745,
+        "tradesPerDay": 275.4098360655738,
+        "medianIntervalMs": 294000,
+        "medianTradeUsd": 8785.35094886694,
+        "sampleSpanSeconds": 2196,
+        "pairedTradeCount": 7,
+        "gasPriceCv": 0.21637851337015435,
+        "methodDiversity": 0.8571428571428571
+      }
+    },
+    {
+      "address": "0xe39031f2037c0545ec5f1ded9e3d477064500dff",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 20,
+        "intervalCv": 1.4946226576564654,
+        "sizeCv": 0.9973756924323266,
+        "sizeConcentration": 0.05,
+        "hourEntropy": 0.6372850583680413,
+        "tradesPerDay": 46.98205546492659,
+        "medianIntervalMs": 1356000,
+        "medianTradeUsd": 2737.439899723081,
+        "sampleSpanSeconds": 36780,
+        "pairedTradeCount": 20,
+        "gasPriceCv": 1.9358842626696002,
+        "methodDiversity": 0.85
+      }
+    },
+    {
+      "address": "0x3d69e39ba90ad6fc786c92135b76fdee54766731",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 107,
+        "intervalCv": 1.125860524571872,
+        "sizeCv": 0.19165104359039453,
+        "sizeConcentration": 0.018691588785046728,
+        "hourEntropy": 0.9506357966797612,
+        "tradesPerDay": 37.83889980353634,
+        "medianIntervalMs": 1134000,
+        "medianTradeUsd": 51.920534878755,
+        "sampleSpanSeconds": 244320,
+        "pairedTradeCount": 107,
+        "gasPriceCv": 1.5049669901257157,
+        "methodDiversity": 0.9906542056074766
+      }
+    },
+    {
+      "address": "0x6011b76b4b7badc0c4aa28a703a7eedc28334181",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 33,
+        "intervalCv": 4.099855024704362,
+        "sizeCv": 0.9419228307387962,
+        "sizeConcentration": 0.12121212121212122,
+        "hourEntropy": 0.767504439903974,
+        "tradesPerDay": 0.22105410057217287,
+        "medianIntervalMs": 18564000,
+        "medianTradeUsd": 29976.334496,
+        "sampleSpanSeconds": 12898200,
+        "pairedTradeCount": 33,
+        "gasPriceCv": 0.4125984964925934,
+        "methodDiversity": 0.8484848484848485
+      }
+    },
+    {
+      "address": "0x0f22206cb783df318906801ceb51fd0d8dc7f424",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 71,
+        "intervalCv": 1.0489431753432117,
+        "sizeCv": 0.15630876537085048,
+        "sizeConcentration": 0.028169014084507043,
+        "hourEntropy": 0.9111314925474409,
+        "tradesPerDay": 25.82339866639725,
+        "medianIntervalMs": 1788000,
+        "medianTradeUsd": 51.14013614350996,
+        "sampleSpanSeconds": 237552,
+        "pairedTradeCount": 71,
+        "gasPriceCv": 1.5275274680862103,
+        "methodDiversity": 0.9859154929577465
+      }
+    },
+    {
+      "address": "0xca7ded7e4f4ba8ab3b10009236ae6d1b95094589",
+      "label": "human",
+      "reason": "moves plain coin to several addresses of its own",
+      "structure": {
+        "distinctCounterparties": 23,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 16
+      },
+      "features": {
+        "tradeCount": 7,
+        "intervalCv": 0.7569976404236662,
+        "sizeCv": 1.109469517609881,
+        "sizeConcentration": 0.14285714285714285,
+        "hourEntropy": 0.4876651336357385,
+        "tradesPerDay": 25.583756345177665,
+        "medianIntervalMs": 3894000,
+        "medianTradeUsd": 43.5777746837216,
+        "sampleSpanSeconds": 23640,
+        "pairedTradeCount": 7,
+        "gasPriceCv": 0.044902762244522575,
+        "methodDiversity": 0.7142857142857143
+      }
+    },
+    {
+      "address": "0xb1056bf4c1dfe45e627d027f498e5338b73f206b",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 37,
+        "intervalCv": 1.36357798013427,
+        "sizeCv": 1.7673796743784476,
+        "sizeConcentration": 0.02702702702702703,
+        "hourEntropy": 0.8265589692817668,
+        "tradesPerDay": 20.43728423475259,
+        "medianIntervalMs": 1398000,
+        "medianTradeUsd": 403.28837049690253,
+        "sampleSpanSeconds": 156420,
+        "pairedTradeCount": 37,
+        "gasPriceCv": 1.4993744507348066,
+        "methodDiversity": 0.7837837837837838
+      }
+    },
+    {
+      "address": "0x9eb9e9b2ba5c2665a16beaa8e137410358b6beaf",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 6,
+        "intervalCv": 0.26137959843261194,
+        "sizeCv": 0.8614574036605112,
+        "sizeConcentration": 0.16666666666666666,
+        "hourEntropy": 0.14177268004833493,
+        "tradesPerDay": 162.406015037594,
+        "medianIntervalMs": 588000,
+        "medianTradeUsd": 4141.2235425413755,
+        "sampleSpanSeconds": 3192,
+        "pairedTradeCount": 6,
+        "gasPriceCv": 0.12957859652247847,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x3f92d5f9d5c3c578b1d4d7425659a6c10e97ccb2",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 1,
+        "intervalCv": 0,
+        "sizeCv": 0,
+        "sizeConcentration": 1,
+        "hourEntropy": 0,
+        "tradesPerDay": 86400,
+        "medianIntervalMs": 0,
+        "medianTradeUsd": 2434.11861866574,
+        "sampleSpanSeconds": 1,
+        "pairedTradeCount": 1,
+        "gasPriceCv": 0,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0xb36ce3f521a1ff4b0cffb82ddd71f0a51fcf56ce",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 6,
+        "intervalCv": 0.5537102395455339,
+        "sizeCv": 1.7594489253517056,
+        "sizeConcentration": 0.16666666666666666,
+        "hourEntropy": 0.14177268004833493,
+        "tradesPerDay": 139.80582524271844,
+        "medianIntervalMs": 480000,
+        "medianTradeUsd": 7436.94282264728,
+        "sampleSpanSeconds": 3708,
+        "pairedTradeCount": 6,
+        "gasPriceCv": 0.11816383195852762,
+        "methodDiversity": 0.8333333333333334
+      }
+    },
+    {
+      "address": "0x930b88a592a045c428f3d99f7f3e5f95e3967508",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 6,
+        "intervalCv": 0.9554685844991123,
+        "sizeCv": 0.3190964724021114,
+        "sizeConcentration": 0.16666666666666666,
+        "hourEntropy": 0.2729856933815614,
+        "tradesPerDay": 111.05398457583547,
+        "medianIntervalMs": 480000,
+        "medianTradeUsd": 2593.87454904785,
+        "sampleSpanSeconds": 4668,
+        "pairedTradeCount": 6,
+        "gasPriceCv": 0.2618073224690278,
+        "methodDiversity": 0.16666666666666666
+      }
+    },
+    {
+      "address": "0x684363c0b99acf30ec5481e8fc1c15b0fb5e0000",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 11,
+        "intervalCv": 1.5406013633730355,
+        "sizeCv": 0.7352122385674156,
+        "sizeConcentration": 0.5,
+        "hourEntropy": 0.6752062322241469,
+        "tradesPerDay": 0.2222758578108073,
+        "medianIntervalMs": 157074000,
+        "medianTradeUsd": 995.9771918021229,
+        "sampleSpanSeconds": 4275768,
+        "pairedTradeCount": 2,
+        "gasPriceCv": 0.059312671010061,
+        "methodDiversity": 0.8181818181818182
+      }
+    },
+    {
+      "address": "0xada5bb90d0de0bd1b6f3938708f49295a8d1f7cb",
+      "label": "human",
+      "reason": "moves plain coin to several addresses of its own",
+      "structure": {
+        "distinctCounterparties": 20,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 15
+      },
+      "features": {
+        "tradeCount": 6,
+        "intervalCv": 1.4006334189544267,
+        "sizeCv": 1.3300856850282552,
+        "sizeConcentration": 0.16666666666666666,
+        "hourEntropy": 0.3182464233453904,
+        "tradesPerDay": 27.05072010018785,
+        "medianIntervalMs": 1404000,
+        "medianTradeUsd": 12.572100647532814,
+        "sampleSpanSeconds": 19164,
+        "pairedTradeCount": 6,
+        "gasPriceCv": 0.11475435089061925,
+        "methodDiversity": 0.5
+      }
+    },
+    {
+      "address": "0xd6f4567bfa29bc70b26dccaeb07e5868905d667c",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 6,
+        "intervalCv": 1.0339171296043956,
+        "sizeCv": 0.7737665127463274,
+        "sizeConcentration": 0.16666666666666666,
+        "hourEntropy": 0.21810429198553155,
+        "tradesPerDay": 137.14285714285714,
+        "medianIntervalMs": 444000,
+        "medianTradeUsd": 5990.657162792105,
+        "sampleSpanSeconds": 3780,
+        "pairedTradeCount": 6,
+        "gasPriceCv": 0.1242087087405402,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x979159f671779a9be573c8a1217ddbe9990e24f9",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 7,
+        "intervalCv": 2.2234410681255823,
+        "sizeCv": 1.519133650399166,
+        "sizeConcentration": 0.14285714285714285,
+        "hourEntropy": 0.5499806456316046,
+        "tradesPerDay": 0.06178522524024523,
+        "medianIntervalMs": 9906000,
+        "medianTradeUsd": 12.2948848822722,
+        "sampleSpanSeconds": 9788748,
+        "pairedTradeCount": 7,
+        "gasPriceCv": 1.241386478114198,
+        "methodDiversity": 0.8571428571428571
+      }
+    },
+    {
+      "address": "0x621101f4ed4aa4af48c5baf13638a41c7e546020",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 6,
+        "intervalCv": 0.7469348843555542,
+        "sizeCv": 0.49100980139098355,
+        "sizeConcentration": 0.16666666666666666,
+        "hourEntropy": 0.3909478540072342,
+        "tradesPerDay": 51.73652694610779,
+        "medianIntervalMs": 2292000,
+        "medianTradeUsd": 1497.2339542513,
+        "sampleSpanSeconds": 10020,
+        "pairedTradeCount": 6,
+        "gasPriceCv": 0.16782577965032808,
+        "methodDiversity": 0.6666666666666666
+      }
+    },
+    {
+      "address": "0xe0a5c2871708e7bbda7162cdd7ed24c95d46822e",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 68,
+        "intervalCv": 0.9807671685559219,
+        "sizeCv": 0.21654607461125466,
+        "sizeConcentration": 0.014705882352941176,
+        "hourEntropy": 0.9140999894625024,
+        "tradesPerDay": 26.523647001462702,
+        "medianIntervalMs": 2388000,
+        "medianTradeUsd": 50.38787720629284,
+        "sampleSpanSeconds": 221508,
+        "pairedTradeCount": 68,
+        "gasPriceCv": 1.4044812010019063,
+        "methodDiversity": 0.9852941176470589
+      }
+    },
+    {
+      "address": "0x2c937e3b0ea4198303d85ae11e4ac5fe3181c990",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 6,
+        "intervalCv": 0.6413485075761943,
+        "sizeCv": 0.5022242840991022,
+        "sizeConcentration": 0.16666666666666666,
+        "hourEntropy": 0.14177268004833493,
+        "tradesPerDay": 139.80582524271844,
+        "medianIntervalMs": 900000,
+        "medianTradeUsd": 8371.274944686025,
+        "sampleSpanSeconds": 3708,
+        "pairedTradeCount": 6,
+        "gasPriceCv": 0.11325362648263511,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0xc4e513706dea6105d0fd2c219bd93b230b09c016",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 64,
+        "intervalCv": 0.9386761737412367,
+        "sizeCv": 0.19485635706892088,
+        "sizeConcentration": 0.03125,
+        "hourEntropy": 0.9482472389168267,
+        "tradesPerDay": 22.964218080334895,
+        "medianIntervalMs": 2292000,
+        "medianTradeUsd": 50.8465225439699,
+        "sampleSpanSeconds": 240792,
+        "pairedTradeCount": 64,
+        "gasPriceCv": 1.3967643625531503,
+        "methodDiversity": 0.984375
+      }
+    },
+    {
+      "address": "0xaa8931c0c59901ff39fa6c9a2e046dbc31907b4b",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 43,
+        "intervalCv": 0.9420343492282249,
+        "sizeCv": 3.205485091538918,
+        "sizeConcentration": 0.023255813953488372,
+        "hourEntropy": 0.88611307245036,
+        "tradesPerDay": 32.179607109448085,
+        "medianIntervalMs": 1770000,
+        "medianTradeUsd": 2586.2547645376794,
+        "sampleSpanSeconds": 115452,
+        "pairedTradeCount": 43,
+        "gasPriceCv": 1.810628604865854,
+        "methodDiversity": 0.023255813953488372
+      }
+    },
+    {
+      "address": "0x6bd0bff35ec5e3297a252412199379c55e959a98",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 68,
+        "intervalCv": 0.9215542737146947,
+        "sizeCv": 0.22375934752497467,
+        "sizeConcentration": 0.014705882352941176,
+        "hourEntropy": 0.8981565787001831,
+        "tradesPerDay": 25.173530772790375,
+        "medianIntervalMs": 2244000,
+        "medianTradeUsd": 53.02100481202202,
+        "sampleSpanSeconds": 233388,
+        "pairedTradeCount": 68,
+        "gasPriceCv": 1.5041949064125408,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x8d7ba0515d82d10d515211fce53e5c8e6e437668",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 65,
+        "intervalCv": 0.9202680356766665,
+        "sizeCv": 0.24592983175088642,
+        "sizeConcentration": 0.015384615384615385,
+        "hourEntropy": 0.9057396932211167,
+        "tradesPerDay": 23.359121537309704,
+        "medianIntervalMs": 2754000,
+        "medianTradeUsd": 49.673855495343844,
+        "sampleSpanSeconds": 240420,
+        "pairedTradeCount": 65,
+        "gasPriceCv": 1.4304641894925245,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0xe84ed7c02f5a8a5e8a2d6dec0a09fce9452a80fe",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 5,
+        "intervalCv": 1.0693407413613039,
+        "sizeCv": 0.3264380802880029,
+        "sizeConcentration": 0.2,
+        "hourEntropy": 0.2117684919564665,
+        "tradesPerDay": 108.43373493975903,
+        "medianIntervalMs": 456000,
+        "medianTradeUsd": 456.898908981624,
+        "sampleSpanSeconds": 3984,
+        "pairedTradeCount": 5,
+        "gasPriceCv": 0.12963585342227,
+        "methodDiversity": 0.8
+      }
+    },
+    {
+      "address": "0xa136cf96105a9fd34223dad3dab8e60f01c40000",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 3,
+        "intervalCv": 0.9895104895104895,
+        "sizeCv": 0.5250232394558453,
+        "sizeConcentration": 0.3333333333333333,
+        "hourEntropy": 0.3456871240434053,
+        "tradesPerDay": 18.88111888111888,
+        "medianIntervalMs": 6864000,
+        "medianTradeUsd": 1083.87173810802,
+        "sampleSpanSeconds": 13728,
+        "pairedTradeCount": 3,
+        "gasPriceCv": 0.6426526653582899,
+        "methodDiversity": 0.3333333333333333
+      }
+    },
+    {
+      "address": "0x3763760eabe7a2a9231c9f91b2e856cb1eac7ecf",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 29,
+        "intervalCv": 1.28648570377435,
+        "sizeCv": 3.7476546913194144,
+        "sizeConcentration": 0.034482758620689655,
+        "hourEntropy": 0.49939146436099263,
+        "tradesPerDay": 123.1858407079646,
+        "medianIntervalMs": 390000,
+        "medianTradeUsd": 504.43583005125026,
+        "sampleSpanSeconds": 20340,
+        "pairedTradeCount": 29,
+        "gasPriceCv": 0.9942360180633585,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x00000027f490acee7f11ab5fdd47209d6422c5a7",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 5,
+        "intervalCv": 0.411679438984098,
+        "sizeCv": 0.90988152642577,
+        "sizeConcentration": 0.2,
+        "hourEntropy": 0.5064224831767223,
+        "tradesPerDay": 22.14022140221402,
+        "medianIntervalMs": 4806000,
+        "medianTradeUsd": 159.60694701309,
+        "sampleSpanSeconds": 19512,
+        "pairedTradeCount": 5,
+        "gasPriceCv": 1.0488205759052545,
+        "methodDiversity": 0.4
+      }
+    },
+    {
+      "address": "0xb48e59f998ac3c6c1bf01a14bd9681118e658fbf",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 4,
+        "intervalCv": 1.2477236558052305,
+        "sizeCv": 1.487939618433714,
+        "sizeConcentration": 0.25,
+        "hourEntropy": 0.1769432409385091,
+        "tradesPerDay": 30.802139037433154,
+        "medianIntervalMs": 888000,
+        "medianTradeUsd": 419.83424633252474,
+        "sampleSpanSeconds": 11220,
+        "pairedTradeCount": 4,
+        "gasPriceCv": 0.4177418256544047,
+        "methodDiversity": 0.5
+      }
+    },
+    {
+      "address": "0xffc6b14c701b9e6282f03399c9631d68e3360000",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 11,
+        "intervalCv": 1.213710022003683,
+        "sizeCv": 0,
+        "sizeConcentration": 1,
+        "hourEntropy": 0.6752062322241469,
+        "tradesPerDay": 0.22295414238662276,
+        "medianIntervalMs": 221466000,
+        "medianTradeUsd": 529.77520040491,
+        "sampleSpanSeconds": 4262760,
+        "pairedTradeCount": 1,
+        "gasPriceCv": 0,
+        "methodDiversity": 0.9090909090909091
+      }
+    },
+    {
+      "address": "0x8693822376e8b4b99b7a34c765ba2ea090647f00",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 4,
+        "intervalCv": 0.7136339739933143,
+        "sizeCv": 1.674040454554872,
+        "sizeConcentration": 0.25,
+        "hourEntropy": 0.3271564379782973,
+        "tradesPerDay": 14.891416752843847,
+        "medianIntervalMs": 10056000,
+        "medianTradeUsd": 392.1273285493375,
+        "sampleSpanSeconds": 23208,
+        "pairedTradeCount": 4,
+        "gasPriceCv": 1.1224584122750876,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x6636b7683cfeb36c624220d0c01d27d343f20000",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 7,
+        "intervalCv": 1.3164364021904276,
+        "sizeCv": 0,
+        "sizeConcentration": 1,
+        "hourEntropy": 0.5499806456316046,
+        "tradesPerDay": 0.14664036450604892,
+        "medianIntervalMs": 198882000,
+        "medianTradeUsd": 23187.7977192395,
+        "sampleSpanSeconds": 4124376,
+        "pairedTradeCount": 1,
+        "gasPriceCv": 0,
+        "methodDiversity": 0.8571428571428571
+      }
+    },
+    {
+      "address": "0xa3f034c41b9e2bc99be30ef6df440bfaf2adca98",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 5,
+        "intervalCv": 1.4809141224182583,
+        "sizeCv": 0.04024197459232999,
+        "sizeConcentration": 0.2,
+        "hourEntropy": 0.1574556159998718,
+        "tradesPerDay": 80.71748878923766,
+        "medianIntervalMs": 258000,
+        "medianTradeUsd": 3358.95444799797,
+        "sampleSpanSeconds": 5352,
+        "pairedTradeCount": 5,
+        "gasPriceCv": 0.08517010732180792,
+        "methodDiversity": 0.8
+      }
+    },
+    {
+      "address": "0x8bf44b00436d41fef72474bb0fa0778f7bf956ac",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 4,
+        "intervalCv": 0.5854892663295093,
+        "sizeCv": 0.5530781910791568,
+        "sizeConcentration": 0.25,
+        "hourEntropy": 0.1769432409385091,
+        "tradesPerDay": 66.3594470046083,
+        "medianIntervalMs": 1128000,
+        "medianTradeUsd": 745.8003200974845,
+        "sampleSpanSeconds": 5208,
+        "pairedTradeCount": 4,
+        "gasPriceCv": 0.10294235151874849,
+        "methodDiversity": 0.25
+      }
+    },
+    {
+      "address": "0x433732cbef5d2be95d84d0fa38fe6d3e05b33f02",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 3,
+        "intervalCv": 0.7667185069984448,
+        "sizeCv": 0.8824704677279669,
+        "sizeConcentration": 0.3333333333333333,
+        "hourEntropy": 0.20028426271971758,
+        "tradesPerDay": 33.59253499222395,
+        "medianIntervalMs": 3858000,
+        "medianTradeUsd": 4040.7034409697,
+        "sampleSpanSeconds": 7716,
+        "pairedTradeCount": 3,
+        "gasPriceCv": 0.2229815084585456,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x47999cfc430e2668ad694f1f9f95a6846134454f",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 56,
+        "intervalCv": 0.9250679299679611,
+        "sizeCv": 0.2775904761805968,
+        "sizeConcentration": 0.017857142857142856,
+        "hourEntropy": 0.9203924109383776,
+        "tradesPerDay": 20.70984642251785,
+        "medianIntervalMs": 2904000,
+        "medianTradeUsd": 53.621108241613506,
+        "sampleSpanSeconds": 233628,
+        "pairedTradeCount": 56,
+        "gasPriceCv": 1.4028333375785491,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x3831a4539bd0ee970598a5f11ce19766e14a102e",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 80,
+        "intervalCv": 1.0649918798045723,
+        "sizeCv": 0.20233687782978724,
+        "sizeConcentration": 0.025,
+        "hourEntropy": 0.9303095217308095,
+        "tradesPerDay": 29.327902240325866,
+        "medianIntervalMs": 1620000,
+        "medianTradeUsd": 53.90398662160481,
+        "sampleSpanSeconds": 235680,
+        "pairedTradeCount": 80,
+        "gasPriceCv": 1.5388950612619923,
+        "methodDiversity": 0.9875
+      }
+    },
+    {
+      "address": "0x5ecd7e3aef6cf76c1b881b2950bf4c3f75fd339c",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 5,
+        "intervalCv": 0.696730558888619,
+        "sizeCv": 0.14319470988092947,
+        "sizeConcentration": 0.2,
+        "hourEntropy": 0.33193904958829706,
+        "tradesPerDay": 79.64601769911505,
+        "medianIntervalMs": 1254000,
+        "medianTradeUsd": 3503.94155980493,
+        "sampleSpanSeconds": 5424,
+        "pairedTradeCount": 5,
+        "gasPriceCv": 0.11458356631351956,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x331d9a049d496385998067abf6cbb6371c8d2466",
+      "label": "human",
+      "reason": "moves plain coin to several addresses of its own",
+      "structure": {
+        "distinctCounterparties": 28,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 21
+      },
+      "features": {
+        "tradeCount": 5,
+        "intervalCv": 0.6518247060671681,
+        "sizeCv": 0.6360522879694906,
+        "sizeConcentration": 0.2,
+        "hourEntropy": 0.33193904958829706,
+        "tradesPerDay": 61.53846153846154,
+        "medianIntervalMs": 1872000,
+        "medianTradeUsd": 98.1284556271211,
+        "sampleSpanSeconds": 7020,
+        "pairedTradeCount": 5,
+        "gasPriceCv": 0.06707062865394377,
+        "methodDiversity": 0.6
+      }
+    },
+    {
+      "address": "0x12dde15d3bc00d69fb6f94b5afe8cb71a364756c",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 5,
+        "intervalCv": 0.656963290683827,
+        "sizeCv": 0.5318630432708631,
+        "sizeConcentration": 0.2,
+        "hourEntropy": 0.1574556159998718,
+        "tradesPerDay": 160.7142857142857,
+        "medianIntervalMs": 594000,
+        "medianTradeUsd": 23213.6523454802,
+        "sampleSpanSeconds": 2688,
+        "pairedTradeCount": 5,
+        "gasPriceCv": 0.022331755455938476,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x77954ce782dc9de4f4f31e140374cea6796646a8",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 69,
+        "intervalCv": 1.0520172854719905,
+        "sizeCv": 0.2184029980839182,
+        "sizeConcentration": 0.028985507246376812,
+        "hourEntropy": 0.930826308516286,
+        "tradesPerDay": 26.36103151862464,
+        "medianIntervalMs": 1974000,
+        "medianTradeUsd": 49.85593349135448,
+        "sampleSpanSeconds": 226152,
+        "pairedTradeCount": 69,
+        "gasPriceCv": 1.7244062051808065,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0xfaefa38ca7a12af1087904839a5e1326cbb37be1",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 91,
+        "intervalCv": 1.0117567094980473,
+        "sizeCv": 0.21042740843305188,
+        "sizeConcentration": 0.01098901098901099,
+        "hourEntropy": 0.9556138060875692,
+        "tradesPerDay": 33.79758588672237,
+        "medianIntervalMs": 1656000,
+        "medianTradeUsd": 52.79590679639746,
+        "sampleSpanSeconds": 232632,
+        "pairedTradeCount": 91,
+        "gasPriceCv": 1.460793680241296,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0xa931d9aa5da85e3c35bc7bcf66f2e68469e27cfb",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 4,
+        "intervalCv": 0.514741369705166,
+        "sizeCv": 1.4480673226759522,
+        "sizeConcentration": 0.25,
+        "hourEntropy": 0.1769432409385091,
+        "tradesPerDay": 65.45454545454545,
+        "medianIntervalMs": 2352000,
+        "medianTradeUsd": 89.61481238074614,
+        "sampleSpanSeconds": 5280,
+        "pairedTradeCount": 4,
+        "gasPriceCv": 0.0538617212201978,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x247a573affbcc637a69e33babd769df1b1aad525",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 3,
+        "intervalCv": 0.9387755102040817,
+        "sizeCv": 0.7047165818412148,
+        "sizeConcentration": 0.3333333333333333,
+        "hourEntropy": 0.20028426271971758,
+        "tradesPerDay": 110.20408163265306,
+        "medianIntervalMs": 1176000,
+        "medianTradeUsd": 104.681449356255,
+        "sampleSpanSeconds": 2352,
+        "pairedTradeCount": 3,
+        "gasPriceCv": 0,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x768fb85fe1c89502e49440c54ade996930c49604",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 4,
+        "intervalCv": 0.3469171349855181,
+        "sizeCv": 0.2511416496800634,
+        "sizeConcentration": 0.25,
+        "hourEntropy": 0.1769432409385091,
+        "tradesPerDay": 166.47398843930637,
+        "medianIntervalMs": 696000,
+        "medianTradeUsd": 120.4541152307395,
+        "sampleSpanSeconds": 2076,
+        "pairedTradeCount": 4,
+        "gasPriceCv": 0.48752147346552444,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x497a169e37064d92e018d363c86eb3611ec08963",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 4,
+        "intervalCv": 1.0403449270810292,
+        "sizeCv": 0.0570567707785657,
+        "sizeConcentration": 0.25,
+        "hourEntropy": 0.21810429198553155,
+        "tradesPerDay": 22.69503546099291,
+        "medianIntervalMs": 2220000,
+        "medianTradeUsd": 751.153456217705,
+        "sampleSpanSeconds": 15228,
+        "pairedTradeCount": 4,
+        "gasPriceCv": 0.5171037628000029,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x1481e58411608b2d628ef305b92b01cf4f83db70",
+      "label": "human",
+      "reason": "moves plain coin to several addresses of its own",
+      "structure": {
+        "distinctCounterparties": 7,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 34
+      },
+      "features": {
+        "tradeCount": 5,
+        "intervalCv": 0.6453864490923071,
+        "sizeCv": 1.5814932600801874,
+        "sizeConcentration": 0.2,
+        "hourEntropy": 0.4191807663825097,
+        "tradesPerDay": 15.503875968992249,
+        "medianIntervalMs": 6900000,
+        "medianTradeUsd": 5742.107828954764,
+        "sampleSpanSeconds": 27864,
+        "pairedTradeCount": 5,
+        "gasPriceCv": 0,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x67f9b3e561383493b3f874feae0c53c2cd23851d",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 4,
+        "intervalCv": 0.20538447984025981,
+        "sizeCv": 1.1180342668063,
+        "sizeConcentration": 0.25,
+        "hourEntropy": 0.1769432409385091,
+        "tradesPerDay": 96.64429530201342,
+        "medianIntervalMs": 1260000,
+        "medianTradeUsd": 5445.852857918323,
+        "sampleSpanSeconds": 3576,
+        "pairedTradeCount": 4,
+        "gasPriceCv": 0.10230790491614863,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0xbc7b4ec075e50f40616d2570ac658fa97ada0000",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 14,
+        "intervalCv": 1.6525749651501003,
+        "sizeCv": 0,
+        "sizeConcentration": 1,
+        "hourEntropy": 0.6940091253221207,
+        "tradesPerDay": 0.21783714512319255,
+        "medianIntervalMs": 202296000,
+        "medianTradeUsd": 1269.44015280849,
+        "sampleSpanSeconds": 5552772,
+        "pairedTradeCount": 1,
+        "gasPriceCv": 0,
+        "methodDiversity": 0.9285714285714286
+      }
+    },
+    {
+      "address": "0x6f0a91ef8adeb54db0e63be507747ab9a31d3926",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 5,
+        "intervalCv": 1.7318894670159064,
+        "sizeCv": 0.542560731102986,
+        "sizeConcentration": 0.25,
+        "hourEntropy": 0.1574556159998718,
+        "tradesPerDay": 0.02395300420574832,
+        "medianIntervalMs": 558000,
+        "medianTradeUsd": 6406.17210360184,
+        "sampleSpanSeconds": 18035316,
+        "pairedTradeCount": 5,
+        "gasPriceCv": 0.07703954221716523,
+        "methodDiversity": 0.8
+      }
+    },
+    {
+      "address": "0xdca063bdd971ebda402d3f714188d20cc5f53c17",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 4,
+        "intervalCv": 0.8647759075287739,
+        "sizeCv": 0.5044162318377807,
+        "sizeConcentration": 0.25,
+        "hourEntropy": 0,
+        "tradesPerDay": 141.1764705882353,
+        "medianIntervalMs": 468000,
+        "medianTradeUsd": 9869.04653035812,
+        "sampleSpanSeconds": 2448,
+        "pairedTradeCount": 4,
+        "gasPriceCv": 0.11955234857585303,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x51301f41c8f83fbdffaeee11f846e9c114fb8046",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 4,
+        "intervalCv": 1.2683191936131635,
+        "sizeCv": 0.5612869252862791,
+        "sizeConcentration": 0.25,
+        "hourEntropy": 0.21810429198553155,
+        "tradesPerDay": 152.38095238095238,
+        "medianIntervalMs": 84000,
+        "medianTradeUsd": 9527.006450623056,
+        "sampleSpanSeconds": 2268,
+        "pairedTradeCount": 4,
+        "gasPriceCv": 0.14640964930201947,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0xd2700e7bbe0a8af6d6c5b3f61d27855daa425a53",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 4,
+        "intervalCv": 1.0709381593697442,
+        "sizeCv": 1.101489354369707,
+        "sizeConcentration": 0.25,
+        "hourEntropy": 0.1769432409385091,
+        "tradesPerDay": 91.42857142857143,
+        "medianIntervalMs": 336000,
+        "medianTradeUsd": 9120.408564199679,
+        "sampleSpanSeconds": 3780,
+        "pairedTradeCount": 4,
+        "gasPriceCv": 0.08433474874687619,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x4bddad8237dc173b26f798628426fe4fac7db448",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 60,
+        "intervalCv": 5.683696636570089,
+        "sizeCv": 0.21015505550220415,
+        "sizeConcentration": 0.5,
+        "hourEntropy": 0.9033153949793854,
+        "tradesPerDay": 0.07937554961137216,
+        "medianIntervalMs": 102780000,
+        "medianTradeUsd": 12649.910207259814,
+        "sampleSpanSeconds": 65309784,
+        "pairedTradeCount": 2,
+        "gasPriceCv": 0.04433306736757524,
+        "methodDiversity": 0.9666666666666667
+      }
+    },
+    {
+      "address": "0xe8b00cea5dd5bf6ed5b9894ae77466d16c62e121",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 96,
+        "intervalCv": 0.9863685546463511,
+        "sizeCv": 0.208459711233088,
+        "sizeConcentration": 0.020833333333333332,
+        "hourEntropy": 0.9590025424428371,
+        "tradesPerDay": 35.39895523916829,
+        "medianIntervalMs": 1680000,
+        "medianTradeUsd": 48.744725566355214,
+        "sampleSpanSeconds": 234312,
+        "pairedTradeCount": 96,
+        "gasPriceCv": 1.7069600503330382,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x06ae9e7082e685e199b07008c6204d1ba22d2007",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 74,
+        "intervalCv": 1.0506177266887422,
+        "sizeCv": 0.24440013820187823,
+        "sizeConcentration": 0.02702702702702703,
+        "hourEntropy": 0.9063951335007298,
+        "tradesPerDay": 26.84942551904858,
+        "medianIntervalMs": 1500000,
+        "medianTradeUsd": 52.255483810856475,
+        "sampleSpanSeconds": 238128,
+        "pairedTradeCount": 74,
+        "gasPriceCv": 1.556996768345234,
+        "methodDiversity": 0.9864864864864865
+      }
+    },
+    {
+      "address": "0x1f6cfa5e614256b7aea710915c2887ca71ac5bb8",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 67,
+        "intervalCv": 0.7728528812039721,
+        "sizeCv": 0.20671160187956863,
+        "sizeConcentration": 0.014925373134328358,
+        "hourEntropy": 0.9320372516505059,
+        "tradesPerDay": 24.720713334016605,
+        "medianIntervalMs": 2838000,
+        "medianTradeUsd": 53.1558430485987,
+        "sampleSpanSeconds": 234168,
+        "pairedTradeCount": 67,
+        "gasPriceCv": 1.5046126164037497,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x412e3912ed9556295c48b8751b00c70e02d9da6b",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 65,
+        "intervalCv": 1.022288811159549,
+        "sizeCv": 0.16562340067104234,
+        "sizeConcentration": 0.015384615384615385,
+        "hourEntropy": 0.9378671485680309,
+        "tradesPerDay": 24.1635687732342,
+        "medianIntervalMs": 1728000,
+        "medianTradeUsd": 47.861515939513076,
+        "sampleSpanSeconds": 232416,
+        "pairedTradeCount": 65,
+        "gasPriceCv": 1.4457310650159725,
+        "methodDiversity": 0.9846153846153847
+      }
+    },
+    {
+      "address": "0xaa00d2492f227c784f7d7a670918ab04181bf7f5",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 66,
+        "intervalCv": 0.9690396203039411,
+        "sizeCv": 0.1941431806223116,
+        "sizeConcentration": 0.030303030303030304,
+        "hourEntropy": 0.9223092449930718,
+        "tradesPerDay": 24.56702683141188,
+        "medianIntervalMs": 2196000,
+        "medianTradeUsd": 50.55627184217233,
+        "sampleSpanSeconds": 232116,
+        "pairedTradeCount": 66,
+        "gasPriceCv": 1.3503947577770135,
+        "methodDiversity": 0.9848484848484849
+      }
+    },
+    {
+      "address": "0x72061b16ca5cc87934aa6471e07aadc419b3ad17",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 68,
+        "intervalCv": 0.9336209462602932,
+        "sizeCv": 0.20004909830978626,
+        "sizeConcentration": 0.014705882352941176,
+        "hourEntropy": 0.9278095009894073,
+        "tradesPerDay": 25.84595892941984,
+        "medianIntervalMs": 2544000,
+        "medianTradeUsd": 52.3439502942874,
+        "sampleSpanSeconds": 227316,
+        "pairedTradeCount": 68,
+        "gasPriceCv": 1.473906380354022,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x139b7c1c7fd9873fafe2b17a563fdb7f899c8099",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 50,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 92,
+        "intervalCv": 1.0559564544904896,
+        "sizeCv": 0.22965766603124377,
+        "sizeConcentration": 0.021739130434782608,
+        "hourEntropy": 0.9370985230983713,
+        "tradesPerDay": 33.75974720962234,
+        "medianIntervalMs": 1440000,
+        "medianTradeUsd": 51.349469502951465,
+        "sampleSpanSeconds": 235452,
+        "pairedTradeCount": 92,
+        "gasPriceCv": 1.4716092471877642,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0xff7f47680660b53ac58ea0df732980df69aaf873",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 4,
+        "intervalCv": 0.7411449694617378,
+        "sizeCv": 0.058000406028608634,
+        "sizeConcentration": 0.25,
+        "hourEntropy": 0.3271564379782973,
+        "tradesPerDay": 42.290748898678416,
+        "medianIntervalMs": 2436000,
+        "medianTradeUsd": 217.560795792112,
+        "sampleSpanSeconds": 8172,
+        "pairedTradeCount": 4,
+        "gasPriceCv": 0.12864253170823897,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x9d75fd289373623060a63ea49820f3f684acd986",
+      "label": "human",
+      "reason": "moves plain coin to several addresses of its own",
+      "structure": {
+        "distinctCounterparties": 42,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 5
+      },
+      "features": {
+        "tradeCount": 3,
+        "intervalCv": 0.7549019607843137,
+        "sizeCv": 0.6437435537266442,
+        "sizeConcentration": 0.3333333333333333,
+        "hourEntropy": 0,
+        "tradesPerDay": 105.88235294117646,
+        "medianIntervalMs": 1224000,
+        "medianTradeUsd": 77.4180873347502,
+        "sampleSpanSeconds": 2448,
+        "pairedTradeCount": 3,
+        "gasPriceCv": 0.07651507639594049,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0x8b5606469e21c75edd7c74d1c7a65824675d9aff",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 3,
+        "intervalCv": 0.7433628318584071,
+        "sizeCv": 0.2459438080472048,
+        "sizeConcentration": 0.3333333333333333,
+        "hourEntropy": 0.20028426271971758,
+        "tradesPerDay": 47.78761061946903,
+        "medianIntervalMs": 2712000,
+        "medianTradeUsd": 155.079915542611,
+        "sampleSpanSeconds": 5424,
+        "pairedTradeCount": 3,
+        "gasPriceCv": 0.03828510985134193,
+        "methodDiversity": 1
+      }
+    },
+    {
+      "address": "0xc06ebbefd94032b85424d51906e2a335efae264b",
+      "label": "bot",
+      "reason": "every transaction goes to one counterparty and none carries plain coin to a peer",
+      "structure": {
+        "distinctCounterparties": 1,
+        "approvals": 0,
+        "routerCalls": 0,
+        "plainCoinSends": 0
+      },
+      "features": {
+        "tradeCount": 6,
+        "intervalCv": 1.1307155460361398,
+        "sizeCv": 0.8799294506793519,
+        "sizeConcentration": 0.16666666666666666,
+        "hourEntropy": 0.2729856933815614,
+        "tradesPerDay": 68.6804451510334,
+        "medianIntervalMs": 144000,
+        "medianTradeUsd": 8.858090149814268,
+        "sampleSpanSeconds": 7548,
+        "pairedTradeCount": 6,
+        "gasPriceCv": 0.09374104217667045,
+        "methodDiversity": 0.6666666666666666
+      }
+    }
+  ]
+}

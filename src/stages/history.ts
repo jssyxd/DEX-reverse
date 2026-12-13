@@ -23,6 +23,13 @@ export interface HistoryOptions {
   maxPages?: number;
   /** Stop after this many transactions per wallet. */
   maxTransactions?: number;
+  /**
+   * How many wallets to fetch at once.
+   *
+   * The explorer allows a burst of calls and then slows down, so a small
+   * group keeps the run inside that allowance.
+   */
+  concurrency?: number;
 }
 
 export interface HistorySummary {

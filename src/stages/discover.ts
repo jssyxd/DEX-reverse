@@ -7,7 +7,7 @@
  */
 import type { Store } from "../store/store";
 import type { Address, Candidate, Network } from "../domain/types";
-import type { PoolSource, PoolTradeSource } from "../sources/ports";
+import type { PoolSource, PoolTradeSource, TradeTick } from "../sources/ports";
 
 export interface DiscoverOptions {
   networks: Network[];
@@ -34,6 +34,56 @@ export interface DiscoverSummary {
   candidatesFound: number;
   /** Addresses that appeared in more than one pool. */
   multiPoolAddresses: number;
+}
+
+/**
+ * Record one trade seen in a pool.
+ *
+ * The pool source reports both sides of the swap, the token the wallet sent
+ * and the token it received. Storing both keeps the trade paired, which the
+ * wallet-level view of the explorer cannot do for a wallet whose trades
+ * route through a helper contract.
+ *
+ * The discovery stage and the threshold fit both call this, so the two
+ * cannot drift apart.
+ */
+export function recordPoolTrade(
+  store: Store,
+  network: Network,
+  trade: TradeTick,
+): void {
+  store.upsertTrade({
+    network,
+    wallet: trade.wallet,
+    txHash: trade.txHash,
+    blockNumber: trade.blockNumber,
+    blockTimestamp: trade.blockTimestamp,
+    volumeUsd: trade.volumeUsd,
+    side: trade.kind,
+    source: "geckoterminal",
+  });
+  store.upsertLeg({
+    network,
+    wallet: trade.wallet,
+    txHash: trade.txHash,
+    direction: "out",
+    token: trade.fromToken,
+    symbol: null,
+    decimals: trade.fromDecimals,
+    amountBaseUnits: trade.fromAmountBaseUnits,
+    usdValue: null,
+  });
+  store.upsertLeg({
+    network,
+    wallet: trade.wallet,
+    txHash: trade.txHash,
+    direction: "in",
+    token: trade.toToken,
+    symbol: null,
+    decimals: trade.toDecimals,
+    amountBaseUnits: trade.toAmountBaseUnits,
+    usdValue: null,
+  });
 }
 
 export class DiscoverStage {
@@ -83,43 +133,7 @@ export class DiscoverStage {
 
         for (const trade of trades.items) {
           tradesSeen += 1;
-          this.store.upsertTrade({
-            network,
-            wallet: trade.wallet,
-            txHash: trade.txHash,
-            blockNumber: trade.blockNumber,
-            blockTimestamp: trade.blockTimestamp,
-            volumeUsd: trade.volumeUsd,
-            side: trade.kind,
-            source: "geckoterminal",
-          });
-          // The pool source reports both sides of the swap: the token the
-          // wallet sent and the token it received. Storing them as legs
-          // keeps the trade paired, which the wallet-level view alone
-          // cannot do for a wallet whose trades route through a helper
-          // contract.
-          this.store.upsertLeg({
-            network,
-            wallet: trade.wallet,
-            txHash: trade.txHash,
-            direction: "out",
-            token: trade.fromToken,
-            symbol: null,
-            decimals: trade.fromDecimals,
-            amountBaseUnits: trade.fromAmountBaseUnits,
-            usdValue: null,
-          });
-          this.store.upsertLeg({
-            network,
-            wallet: trade.wallet,
-            txHash: trade.txHash,
-            direction: "in",
-            token: trade.toToken,
-            symbol: null,
-            decimals: trade.toDecimals,
-            amountBaseUnits: trade.toAmountBaseUnits,
-            usdValue: null,
-          });
+          recordPoolTrade(this.store, network, trade);
           this.store.linkPool(network, trade.wallet, trade.txHash, pool.pool);
         }
 
