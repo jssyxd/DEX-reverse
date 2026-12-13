@@ -1,6 +1,0 @@
-{
-  "name": "AlphaFlow On-Chain Behavioral Engine",
-  "description": "Mainstream, HIP-3, and RWA on-chain wallet screening and bot-vs-human behavioral analysis engine powered by Hyperliquid and Birdeye.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
