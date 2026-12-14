@@ -104,6 +104,10 @@ describe("the fitted thresholds", () => {
           buyRatio: 0,
           totalVolumeUsd: wallet.features.medianTradeUsd * wallet.features.tradeCount,
           sampleSpanSeconds: wallet.features.sampleSpanSeconds,
+          positionCount: 0,
+          holdingTimeMedianSeconds: 0,
+          holdingTimeCv: 0,
+          addToPositionRatio: 0,
         },
         wallet.address,
       );

@@ -190,6 +190,14 @@ export interface Features {
   methodDiversity: number | null;
   buyRatio: number;
   totalVolumeUsd: number;
+  /** Number of round-trip positions the wallet opened. */
+  positionCount: number;
+  /** Median holding time in seconds over closed positions. */
+  holdingTimeMedianSeconds: number;
+  /** Coefficient of variation of holding time. Low means fixed holding periods. */
+  holdingTimeCv: number;
+  /** Share of positions that added at least once. */
+  addToPositionRatio: number;
 }
 
 export type EvidenceKind =

@@ -6,6 +6,7 @@
  * feature set and the rules that judge it cannot drift apart.
  */
 import type { Features, TradeRecord } from "../domain/types";
+import { measurePositionHabit, reconstructPositions } from "../domain/positions";
 
 /** Below this many trades the wallet cannot be told apart from noise. */
 export const MIN_TRADES_FOR_VERDICT = 12;
@@ -192,6 +193,8 @@ export function computeFeatures(trades: TradeRecord[]): Features {
     return inValue > outValue;
   }).length;
 
+  const positionHabit = measurePositionHabit(reconstructPositions(sorted));
+
   return {
     tradeCount: sorted.length,
     pairedTradeCount: sorted.filter((trade) => trade.pairing === "paired").length,
@@ -211,6 +214,10 @@ export function computeFeatures(trades: TradeRecord[]): Features {
     methodDiversity,
     buyRatio: sorted.length === 0 ? 0 : buys / sorted.length,
     totalVolumeUsd: volumes.reduce((sum, value) => sum + value, 0),
+    positionCount: positionHabit.positionCount,
+    holdingTimeMedianSeconds: positionHabit.holdingTimeMedianSeconds,
+    holdingTimeCv: positionHabit.holdingTimeCv,
+    addToPositionRatio: positionHabit.addToPositionRatio,
   };
 }
 
