@@ -64,9 +64,12 @@ discovery works on every chain through the pool source, history comes from the
 chain's explorer when it answers and from the chain's public RPC when it does
 not, and the USD price comes from the pool source on every chain.
 
-## Install and run
+## Deployment
 
-Requires bun.
+### The screener
+
+Requires bun. No API key, no paid indexer, one SQLite file. Install and run
+from the repository root on Windows or inside WSL.
 
 ```bash
 bun install
@@ -84,10 +87,24 @@ wallet. `export` writes one wallet's detailed transaction record to
 reads and writes the same database, so a run of one command leaves the next one
 with what it needs.
 
+Verify the install:
+
 ```bash
 bun test          # unit tests
 bun x tsc --noEmit
 ```
+
+The engine has zero runtime npm dependencies. The only dev dependency is
+TypeScript.
+
+### The reverse-engineering tools
+
+The surrounding projects from the Related projects section live in WSL under
+`/home/da/projects/`. Deploying them, running their keyless smoke tests, and
+the resources each one still needs are documented as skills in
+[.agents/skills/](.agents/skills/): `strategy-reverse-deploy` and
+`rdagent-wsl`. The credential and data survey is in
+[research/strategy-reverse-engineering.md](research/strategy-reverse-engineering.md).
 
 ## Use as a library
 
@@ -95,9 +112,9 @@ bun x tsc --noEmit
 import { ChainHistory, ClassifyStage, DiscoverStage, GeckoTerminal, GeckoTerminalPrice, HistoryStage, Store } from "./src";
 
 const store = Store.open("./dex.db");
-const gecko = new GeckoTerminal();
-const chainHistory = new ChainHistory(store);
 const prices = new GeckoTerminalPrice();
+const gecko = new GeckoTerminal(prices);
+const chainHistory = new ChainHistory(store);
 
 const discover = new DiscoverStage(store, gecko, gecko);
 await discover.run({ networks: ["eth", "base"], poolPages: 2, topN: 30 });
@@ -165,3 +182,32 @@ reproducible rule set.
 The last three are keyless tools over local data. The first three each need a
 credential or a data feed to run end to end; what exactly they need is recorded
 in `research/strategy-reverse-engineering.md`.
+
+## Roadmap
+
+What comes next, in the order it should land.
+
+1. **Per-position reconstruction.** The store keeps trades and legs, not
+   positions. Rebuild each wallet's position from its legs so holding-time
+   distribution, add-to-position rules, and stop or take-profit distance can
+   join the feature set. This is the missing half of the strategy fingerprint
+   in `research/strategy-reverse-engineering.md`.
+2. **Rule-reproduction scoring.** Extend the classifier from a bot-or-human
+   label to a rule hypothesis plus a match score, the 0xArchive way: time
+   match, direction match, and position-size match against the original
+   trades. Turns "bot" into "bot whose entry rule is X".
+3. **Held-out validation.** The thresholds are fitted on a labelled set in
+   `tools/fit-thresholds.ts`. Add a held-out match-rate metric so a rule that
+   reproduces the seen trades but fails out of sample is rejected.
+4. **0xArchive live run.** With `OXARCHIVE_API_KEY`, run the live
+   `queue-replay` against fresh Hyperliquid and Lighter data instead of the
+   bundled fixtures.
+5. **Full RD-Agent fin_quant.** With the LiteLLM proxy embedding key and a
+   higher DeepSeek rate limit, run the loop past the first evolution and read
+   the factors it converges on.
+6. **Orderbook backtests.** Feed the `W:/database` governed orderbook Parquet
+   through nautilus_trader and hftbacktest to validate reconstructed rules
+   against real market microstructure.
+7. **Model-Trader distillation.** Feed DEX-reverse's extracted features into
+   Model-Trader's pass/fail gates, closing the loop from wallet behaviour to a
+   deployable rule set.
