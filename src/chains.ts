@@ -23,6 +23,7 @@ export const NETWORKS = [
   "scroll",
   "linea",
   "celo",
+  "solana",
 ] as const;
 
 export type Network = (typeof NETWORKS)[number];
@@ -70,6 +71,9 @@ export const PUBLIC_RPC_URLS: Partial<Record<Network, string>> = {
   celo: "https://celo-rpc.publicnode.com",
 };
 
+/** The public RPC that serves Solana history keylessly. */
+export const SOLANA_RPC_URL = "https://api.mainnet-beta.solana.com";
+
 /**
  * The chains whose history the public RPC can serve.
  *
@@ -111,4 +115,5 @@ export const CHAIN_NAMES: Record<Network, string> = {
   scroll: "Scroll",
   linea: "Linea",
   celo: "Celo",
+  solana: "Solana",
 };

@@ -113,20 +113,20 @@ function isoTimestampToUnixSeconds(iso: unknown): number {
 }
 
 /** Parse a wire tx hash, or null when it is absent or malformed. */
-function safeTxHash(raw: string | null | undefined): TxHash | null {
+function safeTxHash(raw: string | null | undefined, network: Network): TxHash | null {
   if (!raw) return null;
   try {
-    return parseTxHash(raw);
+    return parseTxHash(raw, network);
   } catch {
     return null;
   }
 }
 
 /** Parse a wire token address, or null when it is absent or malformed. */
-function safeTokenAddress(raw: string | null | undefined): TokenAddress | null {
+function safeTokenAddress(raw: string | null | undefined, network: Network): TokenAddress | null {
   if (!raw) return null;
   try {
-    return parseTokenAddress(raw);
+    return parseTokenAddress(raw, network);
   } catch {
     return null;
   }
@@ -227,7 +227,7 @@ export function parseBlockscoutTransfer(
   else return null;
   const amount = toBigIntOrNull(pick(raw, "total", "value"));
   if (amount === null) return null;
-  const txHash = safeTxHash(asString(pick(raw, "transaction_hash")));
+  const txHash = safeTxHash(asString(pick(raw, "transaction_hash")), network);
   if (txHash === null) return null;
   return {
     network,
@@ -235,7 +235,7 @@ export function parseBlockscoutTransfer(
     txHash,
     blockNumber: toInt(pick(raw, "block_number")),
     blockTimestamp: isoTimestampToUnixSeconds(pick(raw, "timestamp")),
-    token: safeTokenAddress(asString(pick(raw, "token", "address_hash"))),
+    token: safeTokenAddress(asString(pick(raw, "token", "address_hash")), network),
     symbol: asString(pick(raw, "token", "symbol")),
     decimals: toInt(pick(raw, "token", "decimals") ?? pick(raw, "total", "decimals")),
     direction,
@@ -260,7 +260,7 @@ export function parseBlockscoutTransaction(
   wallet: Address,
 ): TxTick | null {
   if (typeof raw !== "object" || raw === null) return null;
-  const txHash = safeTxHash(asString(pick(raw, "hash")));
+  const txHash = safeTxHash(asString(pick(raw, "hash")), network);
   if (txHash === null) return null;
   const methodCall = asString(pick(raw, "decoded_input", "method_call"));
   const rawMethod = asString(pick(raw, "method"));

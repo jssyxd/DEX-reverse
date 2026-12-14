@@ -81,9 +81,9 @@ function isoTimestampToUnixSeconds(iso: unknown): number {
   return Number.isNaN(ms) ? 0 : Math.floor(ms / 1000);
 }
 
-/** A missing token address means the native coin (zero address). */
-function tokenOrZero(raw: string | null | undefined): TokenAddress {
-  return parseTokenAddress(raw) ?? ZERO_ADDRESS;
+/** A missing token address means the native coin. */
+function tokenOrZero(raw: string | null | undefined, network: Network): TokenAddress {
+  return parseTokenAddress(raw, network) ?? ZERO_ADDRESS;
 }
 
 // ---------------------------------------------------------------------------
@@ -133,13 +133,13 @@ export function parseGeckoTrade(
   return {
     network,
     pool,
-    wallet: parseAddress(asString(pick(a, "tx_from_address")) ?? ""),
-    txHash: parseTxHash(asString(pick(a, "tx_hash")) ?? ""),
+    wallet: parseAddress(asString(pick(a, "tx_from_address")) ?? "", network),
+    txHash: parseTxHash(asString(pick(a, "tx_hash")) ?? "", network),
     blockNumber: toInt(pick(a, "block_number")),
     blockTimestamp: isoTimestampToUnixSeconds(pick(a, "block_timestamp")),
     kind: asString(pick(a, "kind")) === "sell" ? "sell" : "buy",
-    fromToken: tokenOrZero(asString(pick(a, "from_token_address"))),
-    toToken: tokenOrZero(asString(pick(a, "to_token_address"))),
+    fromToken: tokenOrZero(asString(pick(a, "from_token_address")), network),
+    toToken: tokenOrZero(asString(pick(a, "to_token_address")), network),
     fromAmountBaseUnits: toBigInt(pick(a, "from_token_amount")),
     toAmountBaseUnits: toBigInt(pick(a, "to_token_amount")),
     // GeckoTerminal does not return token decimals; 0 means "unknown".

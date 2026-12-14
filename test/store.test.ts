@@ -3,13 +3,13 @@ import { Store } from "../src/store/store";
 import { parseAddress, parseTxHash, poolKey } from "../src/domain/ids";
 import type { TokenAddress, TxHash } from "../src/domain/types";
 
-const WALLET = parseAddress("0x5b43453fce04b92e190f391a83136bfbecedefd1");
-const OTHER = parseAddress("0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045");
+const WALLET = parseAddress("0x5b43453fce04b92e190f391a83136bfbecedefd1", "eth");
+const OTHER = parseAddress("0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045", "eth");
 const WETH = "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2" as TokenAddress;
 const USDC = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48" as TokenAddress;
 
 function tx(seed: number): TxHash {
-  return parseTxHash(`0x${seed.toString(16).padStart(64, "0")}`);
+  return parseTxHash(`0x${seed.toString(16).padStart(64, "0")}`, "eth");
 }
 
 describe("store", () => {

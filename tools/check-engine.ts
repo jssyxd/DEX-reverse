@@ -122,11 +122,11 @@ function tradesFrom(wallet: Labelled["wallets"][number]): TradeRecord[] {
 
   for (let index = 0; index < count; index++) {
     const timestamp = 1_700_000_000 + Math.round(index * step);
-    const txHash = parseTxHash(`0x${index.toString(16).padStart(64, "0")}`);
+    const txHash = parseTxHash(`0x${index.toString(16).padStart(64, "0")}`, "eth");
     const legs: LegRow[] = [
       {
         network: "eth",
-        wallet: parseAddress(wallet.address),
+        wallet: parseAddress(wallet.address, "eth"),
         txHash,
         blockNumber: 1000 + index,
         blockTimestamp: timestamp,
@@ -139,7 +139,7 @@ function tradesFrom(wallet: Labelled["wallets"][number]): TradeRecord[] {
       },
       {
         network: "eth",
-        wallet: parseAddress(wallet.address),
+        wallet: parseAddress(wallet.address, "eth"),
         txHash,
         blockNumber: 1000 + index,
         blockTimestamp: timestamp,
@@ -153,7 +153,7 @@ function tradesFrom(wallet: Labelled["wallets"][number]): TradeRecord[] {
     ];
     trades.push({
       network: "eth",
-      wallet: parseAddress(wallet.address),
+      wallet: parseAddress(wallet.address, "eth"),
       txHash,
       blockNumber: 1000 + index,
       blockTimestamp: timestamp,

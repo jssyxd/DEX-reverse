@@ -4,7 +4,7 @@ import { computeFeatures } from "../src/stages/features";
 import { parseAddress, parseTxHash } from "../src/domain/ids";
 import type { LegRow, TradeRecord } from "../src/domain/types";
 
-const WALLET = parseAddress("0x5b43453fce04b92e190f391a83136bfbecedefd1");
+const WALLET = parseAddress("0x5b43453fce04b92e190f391a83136bfbecedefd1", "eth");
 const TOKEN = "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2";
 
 interface TradeSpec {
@@ -16,7 +16,7 @@ interface TradeSpec {
 
 function buildTrades(specs: TradeSpec[]): TradeRecord[] {
   return specs.map((spec, index) => {
-    const txHash = parseTxHash(`0x${(index + 1).toString(16).padStart(64, "0")}`);
+    const txHash = parseTxHash(`0x${(index + 1).toString(16).padStart(64, "0")}`, "eth");
     const legs: LegRow[] = [
       {
         network: "eth",

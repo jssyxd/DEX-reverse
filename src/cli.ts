@@ -147,7 +147,7 @@ async function main(): Promise<void> {
 
       case "history": {
         const network = flagNetwork(args);
-        const summary = await history.run(network, parseAddress(requireAddress(args, "history")), {
+        const summary = await history.run(network, parseAddress(requireAddress(args, "history"), network), {
           maxPages: flagInt(args, "max-pages", 6),
           maxTransactions: flagInt(args, "max-tx", 300),
         });
@@ -159,7 +159,7 @@ async function main(): Promise<void> {
 
       case "classify": {
         const network = flagNetwork(args);
-        const verdict = classify.run(network, parseAddress(requireAddress(args, "classify")));
+        const verdict = classify.run(network, parseAddress(requireAddress(args, "classify"), network));
         console.log(
           `${verdict.address}  ${verdict.classification}  confidence ${verdict.confidence.toFixed(2)}`,
         );

@@ -151,7 +151,7 @@ export function parseRpcTransferLog(
   return {
     network,
     wallet,
-    txHash: parseTxHash(txHash),
+    txHash: parseTxHash(txHash, network),
     blockNumber: hexToNumber(field(raw, "blockNumber")),
     blockTimestamp: hexToNumber(field(raw, "blockTimestamp")),
     token,
