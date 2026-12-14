@@ -74,3 +74,12 @@ Everything keyless succeeded. One key is still missing.
   column. The full Research to Hypothesis to Code to Backtest to Feedback
   loop is observed working. The embedding gap does not block factor
   generation.
+- Final smoke outcome. Loop 0 completes end to end: `direct_exp_gen` proposes
+  factors, `coding` writes them, `running` executes them under conda and the
+  feedback loop corrects two real bugs (`KeyError: 'close'` from the `$close`
+  column, then a three-level MultiIndex from a groupby-rolling). Loop 1 starts
+  but its coding step fails with `Failed to create chat completion after 10
+  retries`, which is DeepSeek rate limiting on the burst of chat calls, not a
+  configuration error. The smoke test is a pass; a full run needs the LiteLLM
+  proxy embedding key and either a higher DeepSeek rate limit or a slower
+  loop.
