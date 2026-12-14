@@ -1,0 +1,397 @@
+/**
+ * The Solana history source.
+ *
+ * Reads a wallet's token movements and transactions from the keyless public
+ * RPC at api.mainnet-beta.solana.com. A wallet's signature list is walked
+ * with `getSignaturesForAddress`, and each signature's movement is recovered
+ * from the pre and post token balances of `getTransaction`, which already
+ * carry base-unit amounts and decimals, so no separate decimals lookup is
+ * needed on this path.
+ */
+import { parseTxHash, parseTokenAddress } from "../domain/ids";
+import type { Address, Network, TokenAddress, TxHash } from "../domain/types";
+import type { FlowTick, Page, TxTick, WalletFlowSource, WalletTxSource } from "./ports";
+import { SOLANA_RPC_URL } from "../chains";
+
+/** How many signatures to ask for per page. */
+export const SOLANA_PAGE_SIZE = 100;
+
+export interface SolanaHistoryOptions {
+  rpcUrl?: string;
+  pageSize?: number;
+  /** Transport override, for tests that must not hit the network. */
+  call?: (method: string, params: unknown[]) => Promise<unknown>;
+}
+
+/** A signature list entry, the walk unit of `getSignaturesForAddress`. */
+interface SignatureEntry {
+  signature: string;
+  slot: number;
+  blockTime: number;
+  err: unknown;
+}
+
+/** A parsed account's token balance as the RPC reports it. */
+interface TokenBalance {
+  mint: string;
+  owner: string;
+  amount: string;
+  decimals: number;
+}
+
+/** A parsed `getTransaction` result, reduced to what the adapter needs. */
+interface ParsedTransaction {
+  signature: string;
+  slot: number;
+  blockTime: number;
+  /** The wallet's token balances before the transaction. */
+  pre: TokenBalance[];
+  /** The wallet's token balances after the transaction. */
+  post: TokenBalance[];
+  /** The wallet's native lamport balance before and after. */
+  preLamports: bigint | null;
+  postLamports: bigint | null;
+  computeUnitsConsumed: bigint | null;
+}
+
+
+/**
+ * The default JSON-RPC transport.
+ *
+ * The public endpoint drops connections under load, so a call is retried
+ * with a pause before it fails, and calls are spaced so a burst of
+ * `getTransaction` walks does not provoke a drop.
+ */
+export function defaultRpcCall(rpcUrl: string) {
+  let last = 0;
+  const minIntervalMs = 60;
+
+  return async (method: string, params: unknown[]): Promise<unknown> => {
+    for (let attempt = 0; ; attempt++) {
+      const now = Date.now();
+      const wait = last + minIntervalMs - now;
+      if (wait > 0) await sleep(wait);
+      last = Date.now();
+      try {
+        const response = await fetch(rpcUrl, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+        });
+        return (await response.json()) as unknown;
+      } catch (error) {
+        if (attempt >= 3) throw error;
+        await sleep(500 * 2 ** attempt);
+      }
+    }
+  };
+}
+
+function sleep(ms: number): Promise<void> {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  setTimeout(resolve, ms);
+  return promise;
+}
+
+/** Serialize the cursor as the `before` signature. */
+export function serializeCursor(signature: string): string {
+  return signature;
+}
+
+/** The `before` signature a cursor names, or null for the first page. */
+export function parseCursor(cursor: string | null): string | null {
+  return cursor === null || cursor === "" ? null : cursor;
+}
+
+/** The base58 glyph set, excluding the ambiguous 0, O, I, l. */
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{87,88}$/;
+
+/** Parse a signature list entry, or null when it is not one. */
+export function parseSignatureEntry(raw: unknown): SignatureEntry | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const signature = (raw as Record<string, unknown>).signature;
+  const slot = (raw as Record<string, unknown>).slot;
+  if (typeof signature !== "string" || !BASE58.test(signature)) return null;
+  return {
+    signature,
+    slot: typeof slot === "number" ? slot : 0,
+    blockTime: typeof (raw as Record<string, unknown>).blockTime === "number"
+      ? ((raw as Record<string, unknown>).blockTime as number)
+      : 0,
+    err: (raw as Record<string, unknown>).err,
+  };
+}
+
+/** Read a base-unit field as bigint, or null when it is not one. */
+function bigintField(raw: unknown): bigint | null {
+  if (typeof raw === "string") {
+    if (raw === "") return null;
+    try {
+      return BigInt(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (typeof raw === "number" && Number.isSafeInteger(raw)) return BigInt(raw);
+  return null;
+}
+
+/** Read a field as a non-negative integer, or null. */
+function intField(raw: unknown): number | null {
+  if (typeof raw !== "number") return null;
+  return Number.isFinite(raw) ? Math.floor(raw) : null;
+}
+
+/** Read a token balance, or null when it is not one. */
+function parseTokenBalance(raw: unknown): TokenBalance | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const record = raw as Record<string, unknown>;
+  const ui = record.uiTokenAmount as Record<string, unknown> | undefined;
+  const mint = record.mint;
+  const owner = record.owner;
+  const amount = ui?.amount;
+  if (typeof mint !== "string" || typeof owner !== "string") return null;
+  const parsedAmount = bigintField(amount);
+  if (parsedAmount === null) return null;
+  return {
+    mint,
+    owner,
+    amount: amount as string,
+    decimals: intField(ui?.decimals) ?? 0,
+  };
+}
+
+/** The account-key index of a wallet, or null when it is not an account. */
+function walletAccountIndex(accountKeys: unknown, wallet: string): number | null {
+  if (!Array.isArray(accountKeys)) return null;
+  for (let index = 0; index < accountKeys.length; index++) {
+    const key = accountKeys[index];
+    const pubkey = typeof key === "object" && key !== null
+      ? (key as Record<string, unknown>).pubkey
+      : key;
+    if (typeof pubkey === "string" && pubkey === wallet) return index;
+  }
+  return null;
+}
+
+/**
+ * Parse a `getTransaction` result into the wallet's balances.
+ *
+ * The movement of a wallet is the difference between its balances before
+ * and after the transaction. Token balances already name the owner, so the
+ * wallet's mints are read directly. Native SOL is the lamport difference
+ * at the wallet's account-key index.
+ */
+export function parseTransactionBalances(
+  raw: unknown,
+  wallet: string,
+  signature: string,
+): ParsedTransaction | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const result = (raw as Record<string, unknown>).result as Record<string, unknown> | undefined;
+  if (!result || typeof result !== "object") return null;
+  const meta = result.meta as Record<string, unknown> | undefined;
+  if (!meta || typeof meta !== "object") return null;
+
+  const pre = (Array.isArray(meta.preTokenBalances) ? meta.preTokenBalances : [])
+    .map(parseTokenBalance)
+    .filter((balance): balance is TokenBalance => balance !== null && balance.owner === wallet);
+  const post = (Array.isArray(meta.postTokenBalances) ? meta.postTokenBalances : [])
+    .map(parseTokenBalance)
+    .filter((balance): balance is TokenBalance => balance !== null && balance.owner === wallet);
+
+  const accountKeys = (result.transaction as Record<string, unknown> | undefined)
+    ?.message as unknown;
+  const index = walletAccountIndex(
+    (accountKeys as Record<string, unknown> | undefined)?.accountKeys,
+    wallet,
+  );
+  const preLamports = index !== null
+    ? bigintField((meta.preBalances as unknown[] | undefined)?.[index])
+    : null;
+  const postLamports = index !== null
+    ? bigintField((meta.postBalances as unknown[] | undefined)?.[index])
+    : null;
+
+  return {
+    signature,
+    slot: typeof result.slot === "number" ? result.slot : 0,
+    blockTime: typeof result.blockTime === "number" ? result.blockTime : 0,
+    pre,
+    post,
+    preLamports,
+    postLamports,
+    computeUnitsConsumed: bigintField(meta.computeUnitsConsumed),
+  };
+}
+
+/** The movements of one mint across a transaction. */
+function mintMovements(balances: ParsedTransaction, network: Network, wallet: Address): FlowTick[] {
+  const byMint = new Map<string, { pre: bigint; post: bigint; decimals: number }>();
+  for (const balance of balances.pre) {
+    const current = byMint.get(balance.mint) ?? { pre: 0n, post: 0n, decimals: balance.decimals };
+    current.pre = BigInt(balance.amount);
+    if (balance.decimals > 0) current.decimals = balance.decimals;
+    byMint.set(balance.mint, current);
+  }
+  for (const balance of balances.post) {
+    const current = byMint.get(balance.mint) ?? { pre: 0n, post: 0n, decimals: balance.decimals };
+    current.post = BigInt(balance.amount);
+    if (balance.decimals > 0) current.decimals = balance.decimals;
+    byMint.set(balance.mint, current);
+  }
+
+  const movements: FlowTick[] = [];
+  for (const [mint, { pre, post, decimals }] of byMint) {
+    const delta = post - pre;
+    if (delta === 0n) continue;
+    movements.push({
+      network,
+      wallet,
+      txHash: parseTxHash(balances.signature, network),
+      blockNumber: balances.slot,
+      blockTimestamp: balances.blockTime,
+      token: parseTokenAddress(mint, network),
+      symbol: null,
+      decimals,
+      direction: delta > 0n ? "in" : "out",
+      amountBaseUnits: delta < 0n ? -delta : delta,
+      usdValue: null,
+    });
+  }
+  return movements;
+}
+
+/** The native SOL movement of a wallet across a transaction. */
+function nativeSolMovement(
+  balances: ParsedTransaction,
+  network: Network,
+  wallet: Address,
+): FlowTick | null {
+  if (balances.preLamports === null || balances.postLamports === null) return null;
+  const delta = balances.postLamports - balances.preLamports;
+  if (delta === 0n) return null;
+  return {
+    network,
+    wallet,
+    txHash: parseTxHash(balances.signature, network),
+    blockNumber: balances.slot,
+    blockTimestamp: balances.blockTime,
+    token: null,
+    symbol: null,
+    decimals: 9,
+    direction: delta > 0n ? "in" : "out",
+    amountBaseUnits: delta < 0n ? -delta : delta,
+    usdValue: null,
+  };
+}
+
+/**
+ * The Solana history source.
+ *
+ * Stateless per call; the store owns the cursor. A memo keyed by signature
+ * lets the two streams the history stage reads share one `getTransaction`
+ * per signature.
+ */
+export class SolanaHistory implements WalletFlowSource, WalletTxSource {
+  private readonly rpcUrl: string;
+  private readonly pageSize: number;
+  private readonly call: (method: string, params: unknown[]) => Promise<unknown>;
+  /** Signature to parsed transaction, so the second stream reuse the first. */
+  private readonly memo = new Map<string, ParsedTransaction>();
+
+  constructor(options: SolanaHistoryOptions = {}) {
+    this.rpcUrl = options.rpcUrl ?? SOLANA_RPC_URL;
+    this.pageSize = options.pageSize ?? SOLANA_PAGE_SIZE;
+    this.call = options.call ?? defaultRpcCall(this.rpcUrl);
+  }
+
+  async walletFlows(
+    network: Network,
+    wallet: Address,
+    cursor: string | null,
+  ): Promise<Page<FlowTick>> {
+    const signatures = await this.walkSignatures(wallet, cursor);
+    const flows: FlowTick[] = [];
+    for (const entry of signatures.entries) {
+      const parsed = await this.transaction(network, wallet, entry);
+      if (!parsed) continue;
+      flows.push(...mintMovements(parsed, network, wallet));
+      const native = nativeSolMovement(parsed, network, wallet);
+      if (native) flows.push(native);
+    }
+    return { items: flows, next: signatures.next };
+  }
+
+  async walletTransactions(
+    network: Network,
+    wallet: Address,
+    cursor: string | null,
+  ): Promise<Page<TxTick>> {
+    const signatures = await this.walkSignatures(wallet, cursor);
+    const ticks: TxTick[] = [];
+    for (const entry of signatures.entries) {
+      const parsed = await this.transaction(network, wallet, entry);
+      if (!parsed) continue;
+      ticks.push({
+        network,
+        wallet,
+        txHash: parseTxHash(parsed.signature, network),
+        blockNumber: parsed.slot,
+        blockTimestamp: parsed.blockTime,
+        method: null,
+        nonce: null,
+        gasUsed: parsed.computeUnitsConsumed,
+        gasLimit: null,
+        gasPrice: null,
+        feeUsd: null,
+      });
+    }
+    return { items: ticks, next: signatures.next };
+  }
+
+  /** Walk one page of the signature list, newest first. */
+  private async walkSignatures(
+    wallet: Address,
+    cursor: string | null,
+  ): Promise<{ entries: SignatureEntry[]; next: string | null }> {
+    const body = (await this.call("getSignaturesForAddress", [
+      wallet,
+      { limit: this.pageSize, ...(cursor === null ? {} : { before: parseCursor(cursor) }) },
+    ])) as { result?: unknown; error?: unknown };
+
+    if (body.error || !Array.isArray(body.result)) return { entries: [], next: null };
+    const entries = body.result
+      .map(parseSignatureEntry)
+      .filter((entry): entry is SignatureEntry => entry !== null);
+
+    // A failed signature names a transaction that never happened, so it is
+    // not a movement of anything.
+    const live = entries.filter((entry) => entry.err === null);
+
+    // The cursor names the last signature of a full page; a short page means
+    // the walk reached the beginning.
+    const next = entries.length === this.pageSize
+      ? entries[entries.length - 1]?.signature ?? null
+      : null;
+
+    return { entries: live, next };
+  }
+
+  /** Fetch and parse one transaction, memoized by signature. */
+  private async transaction(
+    network: Network,
+    wallet: Address,
+    entry: SignatureEntry,
+  ): Promise<ParsedTransaction | null> {
+    const cached = this.memo.get(entry.signature);
+    if (cached) return cached;
+    const body = (await this.call("getTransaction", [
+      entry.signature,
+      { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 },
+    ])) as { result?: unknown };
+    const parsed = parseTransactionBalances(body, wallet, entry.signature);
+    if (parsed) this.memo.set(entry.signature, parsed);
+    return parsed;
+  }
+}

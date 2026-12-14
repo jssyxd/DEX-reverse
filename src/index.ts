@@ -32,6 +32,7 @@ export {
 
 export { GeckoTerminal } from "./sources/adapters";
 export { Blockscout } from "./sources/blockscout";
+export { SolanaHistory } from "./sources/solana";
 export { ChainHistory } from "./sources/chain-history";
 export { GeckoTerminalPrice } from "./sources/price";
 export { RpcWalletFlows } from "./sources/rpc";

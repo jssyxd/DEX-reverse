@@ -2,9 +2,9 @@
  * The history source for a chain, whichever source can serve it.
  *
  * A chain is read from its explorer when the explorer answers, and from the
- * chain's public RPC when it does not. The explorer is preferred because it
- * names the methods a transaction called and the decimals of every token,
- * which the RPC does not carry.
+ * chain's public RPC when it does not. Solana has no explorer and is read
+ * from its own public RPC, which speaks a different protocol than the EVM
+ * chains and so has its own adapter.
  */
 import type { Store } from "../store/store";
 import type { Address, Network, TokenAddress } from "../domain/types";
@@ -17,6 +17,7 @@ import type {
 } from "./ports";
 import { Blockscout } from "./blockscout";
 import { RpcWalletFlows } from "./rpc";
+import { SolanaHistory } from "./solana";
 import { BLOCKSCOUT_HOSTS, RPC_HISTORY_NETWORKS } from "../chains";
 
 /** The tokens a wallet has been seen moving, which the RPC filter needs. */
@@ -30,6 +31,8 @@ export interface ChainHistoryOptions {
   explorer?: WalletFlowSource & WalletTxSource;
   /** Override the RPC path, for a test. */
   rpc?: WalletFlowSource;
+  /** Override the Solana path, for a test. */
+  solana?: WalletFlowSource & WalletTxSource;
 }
 
 /**
@@ -37,11 +40,13 @@ export interface ChainHistoryOptions {
  *
  * The explorer is tried first. When it cannot answer, the chain's public RPC
  * serves the token movements, and the transactions come from the explorer
- * when it can answer them, or not at all.
+ * when it can answer them, or not at all. Solana has no explorer; its own
+ * adapter serves both streams.
  */
 export class ChainHistory implements WalletFlowSource, WalletTxSource {
   private readonly explorer: WalletFlowSource & WalletTxSource;
   private readonly rpc: WalletFlowSource | null;
+  private readonly solana: WalletFlowSource & WalletTxSource;
 
   constructor(
     private readonly store: Store,
@@ -53,6 +58,7 @@ export class ChainHistory implements WalletFlowSource, WalletTxSource {
       (RPC_HISTORY_NETWORKS.length > 0
         ? new RpcWalletFlows(tokensFromStore(store))
         : null);
+    this.solana = options.solana ?? new SolanaHistory();
   }
 
   /** Whether a chain has an explorer that can answer. */
@@ -65,6 +71,9 @@ export class ChainHistory implements WalletFlowSource, WalletTxSource {
     wallet: Address,
     cursor: string | null,
   ): Promise<Page<FlowTick>> {
+    if (network === "solana") {
+      return this.solana.walletFlows(network, wallet, cursor);
+    }
     if (this.explorerWorks(network)) {
       try {
         const page = await this.explorer.walletFlows(network, wallet, cursor);
@@ -85,6 +94,9 @@ export class ChainHistory implements WalletFlowSource, WalletTxSource {
     wallet: Address,
     cursor: string | null,
   ): Promise<Page<TxTick>> {
+    if (network === "solana") {
+      return this.solana.walletTransactions(network, wallet, cursor);
+    }
     if (!this.explorerWorks(network)) return { items: [], next: null };
     try {
       return await this.explorer.walletTransactions(network, wallet, cursor);
