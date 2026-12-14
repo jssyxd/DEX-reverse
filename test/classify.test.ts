@@ -126,6 +126,8 @@ describe("classification", () => {
     expect(verdict.evidence.map((item) => item.kind)).toContain("interval-regularity");
     expect(verdict.evidence.map((item) => item.kind)).toContain("method-repetition");
     expect(verdict.evidence.every((item) => item.direction === "bot")).toBe(true);
+    expect(verdict.ruleHypotheses.map((rule) => rule.kind)).toContain("method-repetition");
+    expect(verdict.ruleHypotheses.find((rule) => rule.kind === "method-repetition")?.matchRate).toBe(1);
   });
 
   test("a human-like wallet is called human and still carries evidence", () => {

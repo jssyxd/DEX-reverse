@@ -108,3 +108,16 @@ Everything keyless succeeded. One key is still missing.
   AKE-USDT-SWAP book from its 800-row snapshot plus 505140 updates; after the
   full replay the best bid is 0.008, ask 0.01008, spread 0.00208, depth 400
   each side. The governed orderbook lake is usable for backtests.
+
+## 2026-12-15 roadmap 2 and 3
+
+- Roadmap 2 done. `RuleHypothesis` lands on the verdict: a candidate rule
+  plus the share of the book it explains. `classify` derives fixed-size,
+  single-method, fixed-window, and fixed-holding rules, persisted in
+  `rule_hypotheses_json` and printed by the classify command. A real zksync
+  bot wallet read: "Call one contract method for nearly every trade (match
+  100%)" and "Trade only in a fixed part of the day (match 78%)".
+- Roadmap 3 done in the fitter. `tools/fit-thresholds.ts` now fits on a
+  deterministic 70% train split and scores the held-out 30%, reporting the
+  held-out classifier accuracy next to the in-sample number. Not yet run end
+  to end because it needs a fresh labelled set and a pool scan.

@@ -507,6 +507,29 @@ async function fit(): Promise<void> {
   console.error(`  current thresholds : ${describe(before)}`);
   console.error(`  fitted thresholds  : ${describe(withFitted)}`);
 
+  // Held-out validation: fit on a train split and score on the held-out
+  // split, so a threshold that only fits the seen wallets is caught instead
+  // of shipped. The split is deterministic by address.
+  const byAddress = [...data.wallets].sort((a, b) => a.address.localeCompare(b.address));
+  const splitAt = Math.floor(byAddress.length * 0.7);
+  const train = byAddress.slice(0, splitAt);
+  const heldOut = byAddress.slice(splitAt);
+  const heldOutFitted: Record<string, number> = {};
+  for (const name of featureNames) {
+    const samples = train.map((entry) => ({
+      value: entry.features[name],
+      label: entry.label,
+    }));
+    heldOutFitted[name] = bestThreshold(samples, directions[name] ?? "lowerIsBot").threshold;
+  }
+  const heldOutScore = evaluateClassifier(heldOut, {
+    ...currentThresholds(),
+    ...heldOutFitted,
+  } as never);
+  console.error("\nheld-out validation");
+  console.error(`  train ${train.length} wallets, test ${heldOut.length} wallets`);
+  console.error(`  held-out classifier: ${describe(heldOutScore)}`);
+
   await writeFile(
     "tools/fitted-thresholds.json",
     JSON.stringify(
