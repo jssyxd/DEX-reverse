@@ -8,3 +8,7 @@ tools/labels-only.json
 collect-out.txt
 fetch-out.txt
 fit-out.txt
+chains-out.txt
+probe*.ts
+bs.json
+scratch/

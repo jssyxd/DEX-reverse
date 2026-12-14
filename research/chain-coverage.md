@@ -147,6 +147,31 @@ Lightpanda stays useful for a page that genuinely needs JavaScript and is
 not behind a challenge. That is not the case for the endpoints this engine
 reads.
 
+## Verified end to end
+
+The engine was run over every chain in the registry on 2026-12-14, with
+discovery, history and classification all using the real sources. The
+verdicts below are from that run. A chain whose wallets came back
+`insufficient` had too few trades to judge, which is the honest answer, not
+a failure.
+
+| Chain | Result |
+|---|---|
+| Ethereum | bot and insufficient |
+| BNB Chain | insufficient (thin wallets) |
+| Base | bot |
+| Arbitrum | bot |
+| Polygon | insufficient (thin wallets) |
+| Optimism | bot |
+| Avalanche | bot |
+| zkSync Era | bot and human |
+| Scroll | bot |
+| Linea | bot and insufficient |
+| Celo | bot and insufficient |
+
+Every chain returned paired trades, which means the discovery stage stored
+both sides of the swaps and the history stage joined them.
+
 ## Solana
 
 Solana is not an EVM chain and does not fit the engine's types. Its

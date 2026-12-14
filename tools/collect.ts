@@ -17,7 +17,7 @@
  */
 import { writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
-import { Blockscout } from "../src/sources/adapters";
+import { Blockscout } from "../src/sources/blockscout";
 import { HistoryStage } from "../src/stages/history";
 import { Store } from "../src/store/store";
 import { computeFeatures } from "../src/stages/features";
@@ -223,8 +223,9 @@ async function main(): Promise<void> {
         fromToken: trade.fromToken as `0x${string}`,
         toToken: trade.toToken as `0x${string}`,
         fromAmountBaseUnits: BigInt(trade.fromAmount.split(".")[0] ?? "0"),
-        toAmountBaseUnits: BigInt(trade.toAmount.split(".")[0] ?? "0"),
-        fromDecimals: 0,
+                fromPriceUsd: trade.fromPriceUsd ?? 0,
+        toPriceUsd: trade.toPriceUsd ?? 0,
+                fromDecimals: 0,
         toDecimals: 0,
         volumeUsd: trade.volumeUsd,
       });

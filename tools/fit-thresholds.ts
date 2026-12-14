@@ -22,7 +22,8 @@ import { writeFile } from "node:fs/promises";
 import { isRouterCall, poolTrades, topPools, walletTransactions } from "./harvest";
 import { labelFromStructure } from "./relabel";
 import type { StoredStructure } from "./relabel";
-import { Blockscout, GeckoTerminal } from "../src/sources/adapters";
+import { GeckoTerminal } from "../src/sources/adapters";
+import { Blockscout } from "../src/sources/blockscout";
 import { HistoryStage } from "../src/stages/history";
 import { recordPoolTrade } from "../src/stages/discover";
 import { poolKey } from "../src/domain/ids";
@@ -379,8 +380,9 @@ async function collect(): Promise<void> {
         fromToken: trade.fromToken as `0x${string}`,
         toToken: trade.toToken as `0x${string}`,
         fromAmountBaseUnits: baseUnits(trade.fromAmount),
-        toAmountBaseUnits: baseUnits(trade.toAmount),
-        fromDecimals: 0,
+                fromPriceUsd: trade.fromPriceUsd ?? 0,
+        toPriceUsd: trade.toPriceUsd ?? 0,
+                fromDecimals: 0,
         toDecimals: 0,
         volumeUsd: trade.volumeUsd,
       });
