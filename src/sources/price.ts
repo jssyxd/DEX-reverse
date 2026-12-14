@@ -46,6 +46,9 @@ const GECKO_BASE = "https://api.geckoterminal.com/api/v2";
 /** A trailing EVM address, the suffix of a GeckoTerminal relationship id. */
 const ADDRESS_SUFFIX = /0x[0-9a-fA-F]{40}$/;
 
+/** A trailing base58 address or mint, case preserved. */
+const BASE58_SUFFIX = /[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
 /** The `data` list of a GeckoTerminal pools response. */
 interface PoolsResponse {
   data?: unknown[];
@@ -82,12 +85,18 @@ function toDecimals(value: unknown): number | null {
 
 /**
  * The address carried by a GeckoTerminal relationship id, which is the
- * network name glued to the address (`polygon_pos_0x…`). The address is the
- * trailing 42 hex characters, so a network name that itself contains an
- * underscore does not corrupt the split the way `id.split("_")[0]` would.
+ * network name glued to the address (`polygon_pos_0x…`, `solana_<mint>`).
+ * The address is the trailing address-shaped suffix, so a network name that
+ * itself contains an underscore does not corrupt the split the way
+ * `id.split("_")[0]` would. The hex form is canonical lowercase; the base58
+ * form keeps its case.
  */
-function relationAddress(id: unknown): string | null {
+function relationAddress(id: unknown, network: Network): string | null {
   if (typeof id !== "string") return null;
+  if (network === "solana") {
+    const match = id.match(BASE58_SUFFIX);
+    return match ? match[0] : null;
+  }
   const match = id.match(ADDRESS_SUFFIX);
   return match ? match[0].toLowerCase() : null;
 }
@@ -96,11 +105,15 @@ function relationAddress(id: unknown): string | null {
  * The USD price of `token` from one page of its pools: the base or quote
  * price of the first pool that names the token, whichever side carries it.
  */
-function priceFromPools(pools: unknown[], token: TokenAddress): number | null {
-  const wanted = token.toLowerCase();
+function priceFromPools(
+  pools: unknown[],
+  token: TokenAddress,
+  network: Network,
+): number | null {
+  const wanted = network === "solana" ? token : token.toLowerCase();
   for (const pool of pools) {
-    const base = relationAddress(pick(pool, "relationships", "base_token", "data", "id"));
-    const quote = relationAddress(pick(pool, "relationships", "quote_token", "data", "id"));
+    const base = relationAddress(pick(pool, "relationships", "base_token", "data", "id"), network);
+    const quote = relationAddress(pick(pool, "relationships", "quote_token", "data", "id"), network);
     const basePrice = toRate(pick(pool, "attributes", "base_token_price_usd"));
     const quotePrice = toRate(pick(pool, "attributes", "quote_token_price_usd"));
     if (base === wanted && basePrice !== null) return basePrice;
@@ -135,7 +148,9 @@ export class GeckoTerminalPrice implements TokenPricePort {
   constructor(private readonly options: PriceOptions = {}) {}
 
   async tokenInfo(network: Network, token: TokenAddress): Promise<TokenPrice> {
-    const key = `${network}:${token.toLowerCase()}`;
+    // base58 mints are case sensitive, so the key keeps their case. EVM
+    // tokens are canonical lowercase hex.
+    const key = `${network}:${network === "solana" ? token : token.toLowerCase()}`;
     const cached = cache.get(key);
     if (cached) return cached;
 
@@ -187,7 +202,7 @@ export class GeckoTerminalPrice implements TokenPricePort {
       const body = await fetchJson<PoolsResponse>(url, {
         minIntervalMs: GECKOTERMINAL_MIN_INTERVAL_MS,
       });
-      return { usdRate: priceFromPools(body.data ?? [], token), decimals: null };
+      return { usdRate: priceFromPools(body.data ?? [], token, network), decimals: null };
     } catch {
       return { usdRate: null, decimals: null };
     }
