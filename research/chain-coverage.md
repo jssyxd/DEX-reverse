@@ -182,7 +182,7 @@ a failure.
 | Scroll | bot |
 | Linea | bot and insufficient |
 | Celo | bot and insufficient |
-| Solana | insufficient (thin wallets) |
+| Solana | human, bot, and insufficient |
 
 Every chain returned paired trades, which means the discovery stage stored
 both sides of the swaps and the history stage joined them.
