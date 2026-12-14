@@ -10,12 +10,12 @@ import {
 describe("Solana parsers", () => {
   test("a base58 address parses for solana and not for evm", () => {
     const wallet = parseAddress("A7dJAM7v54Vj4C78oAsmvvfQTz6BRsxtgZRqKpQYe5v9", "solana");
-    expect(wallet).toBe("A7dJAM7v54Vj4C78oAsmvvfQTz6BRsxtgZRqKpQYe5v9");
+    expect(wallet as string).toBe("A7dJAM7v54Vj4C78oAsmvvfQTz6BRsxtgZRqKpQYe5v9");
     expect(() => parseAddress("A7dJAM7v54Vj4C78oAsmvvfQTz6BRsxtgZRqKpQYe5v9", "eth")).toThrow();
   });
 
   test("a 0x address parses for evm and not for solana", () => {
-    expect(parseAddress("0x5b43453fce04b92e190f391a83136bfbecedefd1", "eth"))
+    expect(parseAddress("0x5b43453fce04b92e190f391a83136bfbecedefd1", "eth") as string)
       .toBe("0x5b43453fce04b92e190f391a83136bfbecedefd1");
     expect(() => parseAddress("0x5b43453fce04b92e190f391a83136bfbecedefd1", "solana")).toThrow();
   });
