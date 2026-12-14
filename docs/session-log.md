@@ -83,3 +83,18 @@ Everything keyless succeeded. One key is still missing.
   configuration error. The smoke test is a pass; a full run needs the LiteLLM
   proxy embedding key and either a higher DeepSeek rate limit or a slower
   loop.
+
+## 2026-12-15 roadmap execution
+
+- Roadmap 4 done. The `OXARCHIVE_API_KEY` from `OXARCHIVE_API_KEY.env` is
+  valid. `0xbt data pull --markets BTC,ETH --from 2026-12 --to 2026-12` wrote
+  44640 rows per market (2.5 MB and 2.3 MB Parquet) under
+  `/home/da/projects/oxarchive-data/hyperliquid/`. The bundled
+  `hyperliquid-backtest` example ran on 5 days: 58 simulated fills, mid-price
+  P&L -$446.88, net P&L -$1,912.66, 59 API pages. Free plan limits history to
+  the rolling 30 days.
+- Matching strategies found. GitHub: santoshlite/Momentum_strategy_crypto,
+  Kridr/Momentum-Strategy-Crypto, moggan1337/tradebot. TradingView, via
+  lightpanda on `https://www.tradingview.com/scripts/momentum-strategy/`:
+  AG Pro Structural Momentum Oscillator by AGProLabs. All are momentum-family
+  rules, the same family as 0xArchive's toy momentum example.
