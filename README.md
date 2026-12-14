@@ -13,9 +13,9 @@ the recent trades inside them, and ranks the wallets by volume. Every trade is
 stored, so the leaderboard is a view over the facts.
 
 **History.** For one wallet, reads its transactions and token movements from
-Blockscout and joins them into one row per transaction. The fetch keeps a
-cursor, so an interrupted run resumes where it stopped instead of starting
-over.
+the chain's explorer, or from the chain's public RPC when the explorer is
+behind a challenge. The fetch keeps a cursor, so an interrupted run resumes
+where it stopped instead of starting over.
 
 **Classification.** Reads the trades and measures the trading habit: how
 regular the gaps are, how consistent the sizes are, how many distinct contract
@@ -25,12 +25,40 @@ verdict.
 
 ```
 0x5b43...edefd1  bot  confidence 0.86
-  - The gaps between trades barely vary (variation 0.09 against a threshold of 0.35).
+  - The gaps between trades barely vary (variation 0.87 against a threshold of 2.70).
   - One contract method accounts for 100% of the trades, the shape of a single program.
 ```
 
 A wallet with too little history is reported as `insufficient` rather than
 guessed at.
+
+## Chains
+
+The chains the engine screens live in `src/chains.ts`, which also says how each
+chain is reached.
+
+| Chain | Network id |
+|---|---|
+| Ethereum | `eth` |
+| BNB Chain | `bsc` |
+| Base | `base` |
+| Arbitrum One | `arbitrum` |
+| Polygon PoS | `polygon_pos` |
+| OP Mainnet | `optimism` |
+| Avalanche C-Chain | `avax` |
+| ZKsync Era | `zksync` |
+| Scroll | `scroll` |
+| Linea | `linea` |
+| Celo | `celo` |
+
+Solana is not in the list. Its addresses are base58 and its transaction hash is
+a signature, so it needs its own adapter rather than an entry in the registry.
+
+Which source serves which chain, and the failure modes to recognise, are in
+[research/chain-coverage.md](research/chain-coverage.md). The short version:
+discovery works on every chain through the pool source, history comes from the
+chain's explorer when it answers and from the chain's public RPC when it does
+not, and the USD price comes from the pool source on every chain.
 
 ## Install and run
 
@@ -42,6 +70,7 @@ bun run src/cli.ts discover --networks eth --pool-pages 2 --top-n 30
 bun run src/cli.ts history 0x5b43453fce04b92e190f391a83136bfbecedefd1
 bun run src/cli.ts classify 0x5b43453fce04b92e190f391a83136bfbecedefd1
 bun run src/cli.ts pipeline --networks eth --top-n 10
+bun run src/cli.ts pipeline --networks base,arbitrum,optimism --top-n 10
 ```
 
 `pipeline` runs all three stages over the top wallets and prints a verdict per
@@ -56,21 +85,22 @@ bun x tsc --noEmit
 ## Use as a library
 
 ```ts
-import { Blockscout, ClassifyStage, DiscoverStage, GeckoTerminal, HistoryStage, Store } from "./src";
+import { ChainHistory, ClassifyStage, DiscoverStage, GeckoTerminal, GeckoTerminalPrice, HistoryStage, Store } from "./src";
 
 const store = Store.open("./dex.db");
 const gecko = new GeckoTerminal();
-const blockscout = new Blockscout();
+const chainHistory = new ChainHistory(store);
+const prices = new GeckoTerminalPrice();
 
 const discover = new DiscoverStage(store, gecko, gecko);
-await discover.run({ networks: ["eth"], poolPages: 2, topN: 30 });
+await discover.run({ networks: ["eth", "base"], poolPages: 2, topN: 30 });
 
-const history = new HistoryStage(store, blockscout, blockscout, blockscout);
+const history = new HistoryStage(store, chainHistory, chainHistory, prices);
 const classify = new ClassifyStage(store);
 
-for (const candidate of discover.top("eth", 10)) {
-  await history.run("eth", candidate.address, { maxPages: 6 });
-  const verdict = classify.run("eth", candidate.address);
+for (const candidate of discover.top("base", 10)) {
+  await history.run("base", candidate.address, { maxPages: 6 });
+  const verdict = classify.run("base", candidate.address);
   console.log(candidate.address, verdict.classification, verdict.confidence);
 }
 ```
@@ -79,11 +109,13 @@ for (const candidate of discover.top("eth", 10)) {
 
 | Source | Used for | Limit |
 |---|---|---|
-| GeckoTerminal v2 | Pool rankings and per-pool trades | Trade pagination is broken upstream. Only one window of 300 trades per pool is reachable. |
-| Blockscout v2 | One wallet's transactions, token movements, and token prices | 50 records per page. Ethereum only for now. |
+| GeckoTerminal v2 | Pool rankings, per-pool trades, and the USD price of a token | Trade pagination is broken upstream. Only one window of 300 trades per pool is reachable. Rate limited. |
+| Blockscout v2 | One wallet's transactions and token movements on the chains that have a working instance | 50 records per page. Some chains are behind a Cloudflare challenge. |
+| Public RPC | One wallet's token movements when the explorer cannot answer | The free tier wants an address filter and a recent block window. |
 
-Both are rate limited. Every call goes through one HTTP client that spaces
-requests per host and backs off on a 429.
+Every call goes through one HTTP client that spaces requests per host, backs
+off on a 429, and retries a Cloudflare challenge briefly before falling back to
+another source.
 
 The design notes, including the verified facts about each source and the
 reasoning behind the data model, are in [docs/design.md](docs/design.md).

@@ -241,9 +241,11 @@ Blockscout answers roughly a request every 150 milliseconds, which turns a
   traders, rather than chosen from published descriptions of bot behavior?
 - Should a wallet that appears in one pool with one trade be excluded before
   ranking, to keep the leaderboard full of wallets worth screening?
-- The Blockscout host map covers Ethereum only. Base has a host but answered
-  with an interstitial page; other chains need a different explorer. Is one
-  chain enough for the first use, or should a second be wired?
+- The Blockscout host map once covered Ethereum only. It now lists every
+  chain whose instance answers, and the chain registry in `src/chains.ts`
+  names the public RPC that serves a chain whose explorer is behind a
+  challenge or missing. Solana still needs its own adapter, because its
+  addresses and signatures are not EVM.
 
 ## Next implementation step
 
