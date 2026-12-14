@@ -9,7 +9,8 @@
  * losing one.
  */
 import type { Store } from "../store/store";
-import type { Address, Network } from "../domain/types";
+import type { Address, Network, TokenAddress } from "../domain/types";
+import { nativeTokenAddress } from "../domain/ids";
 import type {
   FlowTick,
   TokenPriceSource,
@@ -122,13 +123,18 @@ export class HistoryStage {
     let decimals = flow.decimals;
     let usdValue = flow.usdValue;
 
-    if (flow.token !== null && usdValue === null) {
-      const cached = this.store.hasTokenPrice(network, flow.token)
-        ? this.store.getTokenPrice(network, flow.token)
+    // The native coin is priced too: resolve a null token to the chain's
+    // native token address so its movement gets a real USD value instead of
+    // the blanket null it had. The leg itself still stores `token` null;
+    // only the pricing key differs.
+    const priceToken = flow.token ?? nativeTokenAddress(network);
+    if (priceToken !== null && usdValue === null) {
+      const cached = this.store.hasTokenPrice(network, priceToken)
+        ? this.store.getTokenPrice(network, priceToken)
         : undefined;
       const info =
         cached === undefined
-          ? await this.prices.tokenInfo(network, flow.token)
+          ? await this.prices.tokenInfo(network, priceToken)
           : { usdRate: cached, decimals: flow.decimals };
       // A source that does not know the decimals leaves them alone, which is
       // different from saying the token has none.
@@ -138,7 +144,7 @@ export class HistoryStage {
       }
       // The answer is cached either way, so a token with no rate is asked
       // about once rather than once per movement.
-      this.store.setTokenPrice(network, flow.token, info.usdRate);
+      this.store.setTokenPrice(network, priceToken, info.usdRate);
     }
 
     // The transaction that carried the movement is stored as well. The
@@ -206,6 +212,7 @@ export class HistoryStage {
       gasLimit: tx.gasLimit,
       gasPrice: tx.gasPrice,
       feeUsd: tx.feeUsd,
+      feeNative: tx.feeNative,
       source: "blockscout",
     });
   }

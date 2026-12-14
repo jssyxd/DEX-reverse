@@ -123,6 +123,8 @@ export interface TradeRecord {
   gasLimit: bigint | null;
   gasPrice: bigint | null;
   feeUsd: number | null;
+  /** Native-coin fee in base units, when the source reported it. */
+  feeNative: bigint | null;
   pairing: Pairing;
   volumeUsd: number | null;
   legs: LegRow[];

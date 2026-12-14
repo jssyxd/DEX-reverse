@@ -93,6 +93,21 @@ export function parseTokenAddress(
   return raw as TokenAddress;
 }
 
+/** The wrapped-SOL mint, the token GeckoTerminal names for native Solana value. */
+export const WRAPPED_SOL_MINT =
+  "So11111111111111111111111111111111111111112" as TokenAddress;
+
+/**
+ * The token address the price source uses for a chain's native coin.
+ *
+ * Solana's native coin is priced by GeckoTerminal under the wrapped-SOL mint;
+ * EVM native coins under the zero address, the convention `parseTokenAddress`
+ * already returns for a missing token.
+ */
+export function nativeTokenAddress(network: Network): TokenAddress {
+  return network === "solana" ? WRAPPED_SOL_MINT : (ZERO_ADDRESS as TokenAddress);
+}
+
 /** A pool key is any non-empty identifier the source uses for a pool. */
 export function poolKey(raw: string): PoolKey {
   if (raw.length === 0) throw new Error("empty pool key");

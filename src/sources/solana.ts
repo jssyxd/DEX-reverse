@@ -21,6 +21,8 @@ export interface SolanaHistoryOptions {
   pageSize?: number;
   /** Transport override, for tests that must not hit the network. */
   call?: (method: string, params: unknown[]) => Promise<unknown>;
+  /** Max `getTransaction` calls in flight per page. Default 5. */
+  concurrency?: number;
 }
 
 /** A signature list entry, the walk unit of `getSignaturesForAddress`. */
@@ -52,6 +54,10 @@ interface ParsedTransaction {
   preLamports: bigint | null;
   postLamports: bigint | null;
   computeUnitsConsumed: bigint | null;
+  /** The transaction fee in lamports, when the RPC reported it. */
+  fee: bigint | null;
+  /** True when this wallet is the fee payer (first signer). */
+  isFeePayer: boolean;
 }
 
 
@@ -91,6 +97,26 @@ function sleep(ms: number): Promise<void> {
   const { promise, resolve } = Promise.withResolvers<void>();
   setTimeout(resolve, ms);
   return promise;
+}
+
+/** Process `items` with at most `limit` in flight, preserving input order. */
+export async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  async function worker(): Promise<void> {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      results[index] = await fn(items[index] as T);
+    }
+  }
+  const width = Math.max(1, Math.min(limit, items.length));
+  await Promise.all(Array.from({ length: width }, worker));
+  return results;
 }
 
 /** Serialize the cursor as the `before` signature. */
@@ -175,6 +201,24 @@ function walletAccountIndex(accountKeys: unknown, wallet: string): number | null
 }
 
 /**
+ * Whether `wallet` is the fee payer, which is the first signer of the
+ * transaction. The wire key may be an object `{ pubkey, signer }` or a plain
+ * string, and only a signer at index zero is the fee payer.
+ */
+export function isFeePayer(accountKeys: unknown, wallet: string): boolean {
+  if (!Array.isArray(accountKeys)) return false;
+  const first = accountKeys[0];
+  const pubkey = typeof first === "object" && first !== null
+    ? (first as Record<string, unknown>).pubkey
+    : first;
+  if (pubkey !== wallet) return false;
+  const signer = typeof first === "object" && first !== null
+    ? (first as Record<string, unknown>).signer
+    : false;
+  return signer === true;
+}
+
+/**
  * Parse a `getTransaction` result into the wallet's balances.
  *
  * The movement of a wallet is the difference between its balances before
@@ -222,6 +266,11 @@ export function parseTransactionBalances(
     preLamports,
     postLamports,
     computeUnitsConsumed: bigintField(meta.computeUnitsConsumed),
+    fee: bigintField(meta.fee),
+    isFeePayer: isFeePayer(
+      (accountKeys as Record<string, unknown> | undefined)?.accountKeys,
+      wallet,
+    ),
   };
 }
 
@@ -269,7 +318,14 @@ function nativeSolMovement(
   wallet: Address,
 ): FlowTick | null {
   if (balances.preLamports === null || balances.postLamports === null) return null;
-  const delta = balances.postLamports - balances.preLamports;
+  let delta = balances.postLamports - balances.preLamports;
+  if (delta === 0n) return null;
+  // The fee payer's post-balance already had the fee deducted, so an out
+  // delta counts the fee as value the wallet "spent". Remove it, leaving a
+  // fee-only transaction with no movement.
+  if (balances.isFeePayer && delta < 0n && balances.fee !== null) {
+    delta += balances.fee;
+  }
   if (delta === 0n) return null;
   return {
     network,
@@ -296,6 +352,7 @@ function nativeSolMovement(
 export class SolanaHistory implements WalletFlowSource, WalletTxSource {
   private readonly rpcUrl: string;
   private readonly pageSize: number;
+  private readonly concurrency: number;
   private readonly call: (method: string, params: unknown[]) => Promise<unknown>;
   /** Signature to parsed transaction, so the second stream reuse the first. */
   private readonly memo = new Map<string, ParsedTransaction>();
@@ -303,6 +360,7 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
   constructor(options: SolanaHistoryOptions = {}) {
     this.rpcUrl = options.rpcUrl ?? SOLANA_RPC_URL;
     this.pageSize = options.pageSize ?? SOLANA_PAGE_SIZE;
+    this.concurrency = options.concurrency ?? 5;
     this.call = options.call ?? defaultRpcCall(this.rpcUrl);
   }
 
@@ -312,9 +370,13 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
     cursor: string | null,
   ): Promise<Page<FlowTick>> {
     const signatures = await this.walkSignatures(wallet, cursor);
+    const parsedTxs = await mapLimit(
+      signatures.entries,
+      this.concurrency,
+      (entry) => this.transaction(network, wallet, entry),
+    );
     const flows: FlowTick[] = [];
-    for (const entry of signatures.entries) {
-      const parsed = await this.transaction(network, wallet, entry);
+    for (const parsed of parsedTxs) {
       if (!parsed) continue;
       flows.push(...mintMovements(parsed, network, wallet));
       const native = nativeSolMovement(parsed, network, wallet);
@@ -329,9 +391,13 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
     cursor: string | null,
   ): Promise<Page<TxTick>> {
     const signatures = await this.walkSignatures(wallet, cursor);
+    const parsedTxs = await mapLimit(
+      signatures.entries,
+      this.concurrency,
+      (entry) => this.transaction(network, wallet, entry),
+    );
     const ticks: TxTick[] = [];
-    for (const entry of signatures.entries) {
-      const parsed = await this.transaction(network, wallet, entry);
+    for (const parsed of parsedTxs) {
       if (!parsed) continue;
       ticks.push({
         network,
@@ -345,6 +411,7 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
         gasLimit: null,
         gasPrice: null,
         feeUsd: null,
+        feeNative: parsed.fee,
       });
     }
     return { items: ticks, next: signatures.next };
@@ -388,7 +455,7 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
     if (cached) return cached;
     const body = (await this.call("getTransaction", [
       entry.signature,
-      { encoding: "jsonParsed", maxSupportedTransactionVersion: 0 },
+      { encoding: "jsonParsed", maxSupportedTransactionVersion: 1 },
     ])) as { result?: unknown };
     const parsed = parseTransactionBalances(body, wallet, entry.signature);
     if (parsed) this.memo.set(entry.signature, parsed);

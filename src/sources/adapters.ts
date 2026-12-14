@@ -7,8 +7,8 @@
  * a burst cannot trip the limiter. Parsing is split into exported pure
  * functions so a test can exercise them without the network.
  */
-import type { Address, Network, PoolKey, TokenAddress } from "../domain/types";
-import { parseAddress, parseTokenAddress, parseTxHash, poolKey } from "../domain/ids";
+import type { Address, Network, PoolKey, TokenAddress, TxHash } from "../domain/types";
+import { nativeTokenAddress, parseAddress, parseTokenAddress, parseTxHash, poolKey } from "../domain/ids";
 import { GECKOTERMINAL_MIN_INTERVAL_MS, fetchJson } from "../net/http";
 import type {
   FlowTick,
@@ -17,6 +17,7 @@ import type {
   PoolSource,
   PoolTradeSource,
   TokenInfo,
+  TokenPriceSource,
   TradeTick,
   TxTick,
   WalletFlowSource,
@@ -116,18 +117,41 @@ export function parseGeckoPool(raw: unknown, network: Network): PoolSnapshot {
 }
 
 /**
- * Parse one GeckoTerminal trade item into a `TradeTick`, or null when the
- * trade is anomalous (and therefore skipped).
+ * A GeckoTerminal trade with its amounts still in the human decimal strings
+ * the wire carries. Decimals are resolved later because the trade item does
+ * not carry them and the only keyless source is a rate-limited token lookup.
+ */
+export interface GeckoTradeDraft {
+  network: Network;
+  pool: PoolKey;
+  wallet: Address;
+  txHash: TxHash;
+  blockNumber: number;
+  blockTimestamp: number;
+  kind: "buy" | "sell";
+  fromToken: TokenAddress;
+  toToken: TokenAddress;
+  /** Human decimal amount, e.g. "0.004914562". Null when absent. */
+  fromAmountHuman: string | null;
+  toAmountHuman: string | null;
+  volumeUsd: number;
+  fromPriceUsd: number;
+  toPriceUsd: number;
+}
+
+/**
+ * Parse one GeckoTerminal trade item into a `GeckoTradeDraft`, or null when
+ * the trade is anomalous (and therefore skipped).
  *
  * Assumes `raw` is a JSON:API item whose `attributes` carries the trade
- * fields. `fromDecimals`/`toDecimals` are 0 because the source supplies no
- * token decimals. Amounts are parsed as bigint base units.
+ * fields. The amounts stay human decimals here; `resolveGeckoTrade` scales
+ * them to base units once decimals are known.
  */
 export function parseGeckoTrade(
   raw: unknown,
   network: Network,
   pool: PoolKey,
-): TradeTick | null {
+): GeckoTradeDraft | null {
   const a = pick(raw, "attributes") ?? raw;
   if (pick(a, "is_anomalous") === true) return null;
   return {
@@ -140,11 +164,8 @@ export function parseGeckoTrade(
     kind: asString(pick(a, "kind")) === "sell" ? "sell" : "buy",
     fromToken: tokenOrZero(asString(pick(a, "from_token_address")), network),
     toToken: tokenOrZero(asString(pick(a, "to_token_address")), network),
-    fromAmountBaseUnits: toBigInt(pick(a, "from_token_amount")),
-    toAmountBaseUnits: toBigInt(pick(a, "to_token_amount")),
-    // GeckoTerminal does not return token decimals; 0 means "unknown".
-    fromDecimals: 0,
-    toDecimals: 0,
+    fromAmountHuman: asString(pick(a, "from_token_amount")),
+    toAmountHuman: asString(pick(a, "to_token_amount")),
     volumeUsd: toNumber(pick(a, "volume_in_usd")),
     // A pool knows the price of the tokens it trades, so the price of each
     // side comes with the trade rather than costing a lookup later.
@@ -153,10 +174,76 @@ export function parseGeckoTrade(
   };
 }
 
+/** Decimals of a chain's native coin, known without a lookup. */
+const NATIVE_DECIMALS: Record<Network, number> = {
+  eth: 18,
+  bsc: 18,
+  base: 18,
+  arbitrum: 18,
+  polygon_pos: 18,
+  optimism: 18,
+  avax: 18,
+  zksync: 18,
+  scroll: 18,
+  linea: 18,
+  celo: 18,
+  solana: 9,
+};
+
+/**
+ * Scale a human decimal string to base units at `decimals` precision.
+ *
+ * GeckoTerminal truncates trailing zeros, so the fraction is padded back to
+ * the token's real precision before conversion. Returns 0n when the string
+ * or decimals are unusable, preserving the previous "unreadable amount"
+ * behaviour.
+ */
+export function humanAmountToBaseUnits(value: string | null, decimals: number): bigint {
+  if (value === null || value === "") return 0n;
+  const trimmed = value.trim();
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) return toBigInt(value);
+  if (!Number.isInteger(decimals) || decimals <= 0) return toBigInt(value);
+  const scale = 10n ** BigInt(decimals);
+  const [whole = "0", frac = ""] = trimmed.split(".");
+  const fracPadded = frac.padEnd(decimals, "0").slice(0, decimals);
+  return BigInt(whole) * scale + BigInt(fracPadded === "" ? "0" : fracPadded);
+}
+
+/** Attach resolved decimals and convert a draft into a `TradeTick`. */
+export function resolveGeckoTrade(
+  draft: GeckoTradeDraft,
+  fromDecimals: number,
+  toDecimals: number,
+): TradeTick {
+  return {
+    network: draft.network,
+    pool: draft.pool,
+    wallet: draft.wallet,
+    txHash: draft.txHash,
+    blockNumber: draft.blockNumber,
+    blockTimestamp: draft.blockTimestamp,
+    kind: draft.kind,
+    fromToken: draft.fromToken,
+    toToken: draft.toToken,
+    fromDecimals,
+    toDecimals,
+    fromAmountBaseUnits: humanAmountToBaseUnits(draft.fromAmountHuman, fromDecimals),
+    toAmountBaseUnits: humanAmountToBaseUnits(draft.toAmountHuman, toDecimals),
+    volumeUsd: draft.volumeUsd,
+    fromPriceUsd: draft.fromPriceUsd,
+    toPriceUsd: draft.toPriceUsd,
+  };
+}
+
 /**
  * GeckoTerminal adapters for pool discovery and per-pool trade history.
  */
 export class GeckoTerminal implements PoolSource, PoolTradeSource {
+  /** Decimals already resolved this run, keyed by network plus token. */
+  private readonly decimals = new Map<string, number>();
+
+  constructor(private readonly prices?: TokenPriceSource) {}
+
   /** Fetch one page (20 pools) of a network's pools ranked by volume. */
   async topPools(network: Network, page: number): Promise<Page<PoolSnapshot>> {
     const url = `${GECKO_BASE}/networks/${network}/pools?page=${page}`;
@@ -179,9 +266,30 @@ export class GeckoTerminal implements PoolSource, PoolTradeSource {
     // a `next` cursor: the caller must not believe it can walk deeper.
     const items: TradeTick[] = [];
     for (const t of (body.data ?? []).slice(0, 300)) {
-      const tick = parseGeckoTrade(t, network, pool);
-      if (tick) items.push(tick);
+      const draft = parseGeckoTrade(t, network, pool);
+      if (!draft) continue;
+      const fromDecimals = await this.decimalsFor(network, draft.fromToken);
+      const toDecimals = await this.decimalsFor(network, draft.toToken);
+      items.push(resolveGeckoTrade(draft, fromDecimals, toDecimals));
     }
     return { items, next: null };
+  }
+
+  /** Resolve a token's decimals once, defaulting to 0 when no source can. */
+  private async decimalsFor(network: Network, token: TokenAddress): Promise<number> {
+    const key = `${network}:${network === "solana" ? token : token.toLowerCase()}`;
+    const hit = this.decimals.get(key);
+    if (hit !== undefined) return hit;
+
+    let decimals = 0;
+    if (token === nativeTokenAddress(network)) {
+      // The native coin's decimals are known without a rate-limited lookup.
+      decimals = NATIVE_DECIMALS[network];
+    } else if (this.prices) {
+      const info = await this.prices.tokenInfo(network, token);
+      if (info.decimals !== null && info.decimals > 0) decimals = info.decimals;
+    }
+    this.decimals.set(key, decimals);
+    return decimals;
   }
 }

@@ -59,6 +59,7 @@ function buildTrades(specs: TradeSpec[]): TradeRecord[] {
       gasLimit: 200000n,
       gasPrice: spec.gasPrice,
       feeUsd: null,
+      feeNative: null,
       pairing: "paired",
       volumeUsd: spec.volumeUsd,
       legs,

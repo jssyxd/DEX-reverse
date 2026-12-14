@@ -26,9 +26,9 @@ async function main(): Promise<void> {
 
   for (const network of chains) {
     const store = Store.open(":memory:");
-    const gecko = new GeckoTerminal();
-    const chainHistory = new ChainHistory(store);
     const prices = new GeckoTerminalPrice();
+    const gecko = new GeckoTerminal(prices);
+    const chainHistory = new ChainHistory(store);
     const discover = new DiscoverStage(store, gecko, gecko);
     const history = new HistoryStage(store, chainHistory, chainHistory, prices);
     const classify = new ClassifyStage(store);

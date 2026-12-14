@@ -78,6 +78,8 @@ export interface TxTick {
   gasLimit: bigint | null;
   gasPrice: bigint | null;
   feeUsd: number | null;
+  /** Native-coin fee in base units (wei / lamports), when the source reports it. */
+  feeNative: bigint | null;
 }
 
 /** One page of results plus the cursor that continues it. */

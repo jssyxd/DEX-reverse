@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS trades (
   gas_limit        TEXT,
   gas_price        TEXT,
   fee_usd          REAL,
+  fee_native       TEXT,
   volume_usd       REAL,
   side             TEXT,
   source           TEXT NOT NULL DEFAULT 'geckoterminal',
@@ -144,6 +145,7 @@ interface TransactionRow {
   gas_limit: string | null;
   gas_price: string | null;
   fee_usd: number | null;
+  fee_native: string | null;
   volume_usd: number | null;
   side: string | null;
   source: string;
@@ -164,6 +166,8 @@ export interface TradeInput {
   gasLimit?: bigint | null;
   gasPrice?: bigint | null;
   feeUsd?: number | null;
+  /** Native-coin fee in base units (wei / lamports). */
+  feeNative?: bigint | null;
   volumeUsd?: number | null;
   side?: "buy" | "sell" | null;
   legs?: LegRow[];
@@ -198,6 +202,12 @@ export class Store {
     db.run("PRAGMA journal_mode = WAL");
     db.run("PRAGMA busy_timeout = 5000");
     db.exec(SCHEMA);
+    // Idempotent migration: pre-existing databases predate the fee_native
+    // column, so add it when the schema does not already have it.
+    const columns = db.query<{ name: string }, []>("PRAGMA table_info(trades)").all();
+    if (!columns.some((column) => column.name === "fee_native")) {
+      db.exec("ALTER TABLE trades ADD COLUMN fee_native TEXT");
+    }
     return new Store(db);
   }
 
@@ -302,8 +312,8 @@ export class Store {
       .query(
         `INSERT INTO trades (
            network, wallet, tx_hash, block_number, block_timestamp, method, nonce,
-           gas_used, gas_limit, gas_price, fee_usd, volume_usd, side, source
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           gas_used, gas_limit, gas_price, fee_usd, fee_native, volume_usd, side, source
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(network, wallet, tx_hash) DO UPDATE SET
            method = COALESCE(trades.method, excluded.method),
            nonce = COALESCE(trades.nonce, excluded.nonce),
@@ -311,6 +321,7 @@ export class Store {
            gas_limit = COALESCE(trades.gas_limit, excluded.gas_limit),
            gas_price = COALESCE(trades.gas_price, excluded.gas_price),
            fee_usd = COALESCE(trades.fee_usd, excluded.fee_usd),
+           fee_native = COALESCE(trades.fee_native, excluded.fee_native),
            volume_usd = COALESCE(trades.volume_usd, excluded.volume_usd),
            side = COALESCE(trades.side, excluded.side)`,
       )
@@ -326,6 +337,7 @@ export class Store {
         trade.gasLimit?.toString() ?? null,
         trade.gasPrice?.toString() ?? null,
         trade.feeUsd ?? null,
+        trade.feeNative?.toString() ?? null,
         trade.volumeUsd ?? null,
         trade.side ?? null,
         trade.source,
@@ -388,6 +400,7 @@ export class Store {
         gasLimit: row.gas_limit === null ? null : BigInt(row.gas_limit),
         gasPrice: row.gas_price === null ? null : BigInt(row.gas_price),
         feeUsd: row.fee_usd,
+        feeNative: row.fee_native === null ? null : BigInt(row.fee_native),
         pairing,
         volumeUsd: row.volume_usd ?? legVolume,
         legs: txLegs,

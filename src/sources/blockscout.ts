@@ -277,6 +277,7 @@ export function parseBlockscoutTransaction(
     gasLimit: null,
     gasPrice: maxFee == null ? null : toBigInt(maxFee),
     feeUsd: null,
+    feeNative: null,
   };
 }
 
