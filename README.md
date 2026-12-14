@@ -75,11 +75,14 @@ bun run src/cli.ts history 0x5b43453fce04b92e190f391a83136bfbecedefd1
 bun run src/cli.ts classify 0x5b43453fce04b92e190f391a83136bfbecedefd1
 bun run src/cli.ts pipeline --networks eth --top-n 10
 bun run src/cli.ts pipeline --networks base,arbitrum,optimism --top-n 10
+bun run src/cli.ts export 0x5b43453fce04b92e190f391a83136bfbecedefd1 --networks eth --out ./exports
 ```
 
 `pipeline` runs all three stages over the top wallets and prints a verdict per
-wallet. Every command reads and writes the same database, so a run of one
-command leaves the next one with what it needs.
+wallet. `export` writes one wallet's detailed transaction record to
+`<out-dir>/<network>__<address>.csv`, one row per token movement. Every command
+reads and writes the same database, so a run of one command leaves the next one
+with what it needs.
 
 ```bash
 bun test          # unit tests

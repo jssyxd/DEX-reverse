@@ -37,13 +37,18 @@ export { ChainHistory } from "./sources/chain-history";
 export { GeckoTerminalPrice } from "./sources/price";
 export { RpcWalletFlows } from "./sources/rpc";
 
+export { exportWalletCsv, toCsv, tradeToCsvRows, formatHumanAmount } from "./export/tx-csv";
+export type { TxCsvRow } from "./export/tx-csv";
+
 export * from "./domain/types";
 export {
   candidateId,
+  nativeTokenAddress,
   parseAddress,
   parseCandidateId,
   parseTokenAddress,
   parseTxHash,
   poolKey,
   tradeId,
+  WRAPPED_SOL_MINT,
 } from "./domain/ids";

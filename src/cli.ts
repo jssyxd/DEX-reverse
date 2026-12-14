@@ -16,6 +16,7 @@ import { Store } from "./store/store";
 import { ClassifyStage } from "./stages/classify";
 import { DiscoverStage } from "./stages/discover";
 import { HistoryStage } from "./stages/history";
+import { exportWalletCsv } from "./export/tx-csv";
 
 interface Args {
   command: string;
@@ -104,6 +105,7 @@ Examples
   bun run src/cli.ts discover --networks eth --pool-pages 2 --top-n 30
   bun run src/cli.ts history 0x5b43453fce04b92e190f391a83136bfbecedefd1
   bun run src/cli.ts classify 0x5b43453fce04b92e190f391a83136bfbecedefd1
+  bun run src/cli.ts export 0x5b43453fce04b92e190f391a83136bfbecedefd1 --networks eth --out ./exports
 `;
 
 function formatUsd(value: number): string {
@@ -119,8 +121,8 @@ async function main(): Promise<void> {
   const dbPath = args.flags.get("db") ?? "./dex.db";
   const store = Store.open(dbPath);
 
-  const gecko = new GeckoTerminal();
   const prices = new GeckoTerminalPrice();
+  const gecko = new GeckoTerminal(prices);
   const chainHistory = new ChainHistory(store);
   const discover = new DiscoverStage(store, gecko, gecko);
   const history = new HistoryStage(store, chainHistory, chainHistory, prices);
@@ -174,6 +176,15 @@ async function main(): Promise<void> {
             `${String(candidate.rank).padStart(3)}  ${candidate.address}  ${candidate.tradeCount} trades  ${formatUsd(candidate.totalVolumeUsd)}  ${candidate.distinctPools} pools`,
           );
         }
+        break;
+      }
+
+      case "export": {
+        const network = flagNetwork(args);
+        const wallet = parseAddress(requireAddress(args, "export"), network);
+        const outDir = args.flags.get("out") ?? "./exports";
+        const result = await exportWalletCsv(store, network, wallet, outDir);
+        console.log(`${result.path} (${result.rows} rows)`);
         break;
       }
 

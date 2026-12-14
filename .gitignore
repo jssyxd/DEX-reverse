@@ -12,3 +12,4 @@ chains-out.txt
 probe*.ts
 bs.json
 scratch/
+exports/
