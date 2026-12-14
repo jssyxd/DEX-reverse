@@ -97,6 +97,7 @@ CREATE TABLE IF NOT EXISTS verdicts (
   confidence     REAL NOT NULL,
   features_json  TEXT NOT NULL,
   evidence_json  TEXT NOT NULL,
+  rule_hypotheses_json TEXT NOT NULL DEFAULT '[]',
   computed_at    INTEGER NOT NULL,
   PRIMARY KEY (network, address)
 );
@@ -207,6 +208,10 @@ export class Store {
     const columns = db.query<{ name: string }, []>("PRAGMA table_info(trades)").all();
     if (!columns.some((column) => column.name === "fee_native")) {
       db.exec("ALTER TABLE trades ADD COLUMN fee_native TEXT");
+    }
+    const verdictColumns = db.query<{ name: string }, []>("PRAGMA table_info(verdicts)").all();
+    if (!verdictColumns.some((column) => column.name === "rule_hypotheses_json")) {
+      db.exec("ALTER TABLE verdicts ADD COLUMN rule_hypotheses_json TEXT NOT NULL DEFAULT '[]'");
     }
     return new Store(db);
   }
@@ -561,13 +566,14 @@ export class Store {
   upsertVerdict(verdict: Verdict): void {
     this.db
       .query(
-        `INSERT INTO verdicts (network, address, classification, confidence, features_json, evidence_json, computed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO verdicts (network, address, classification, confidence, features_json, evidence_json, rule_hypotheses_json, computed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(network, address) DO UPDATE SET
            classification = excluded.classification,
            confidence = excluded.confidence,
            features_json = excluded.features_json,
            evidence_json = excluded.evidence_json,
+           rule_hypotheses_json = excluded.rule_hypotheses_json,
            computed_at = excluded.computed_at`,
       )
       .run(
@@ -577,6 +583,7 @@ export class Store {
         verdict.confidence,
         JSON.stringify(verdict.features),
         JSON.stringify(verdict.evidence),
+        JSON.stringify(verdict.ruleHypotheses),
         verdict.computedAt,
       );
   }
@@ -594,6 +601,7 @@ export class Store {
           confidence: number;
           features_json: string;
           evidence_json: string;
+          rule_hypotheses_json: string;
           computed_at: number;
         },
         [Network, string]
@@ -608,6 +616,7 @@ export class Store {
       confidence: row.confidence,
       features: JSON.parse(row.features_json),
       evidence: JSON.parse(row.evidence_json),
+      ruleHypotheses: JSON.parse(row.rule_hypotheses_json),
       computedAt: row.computed_at,
     };
   }

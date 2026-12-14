@@ -166,6 +166,9 @@ async function main(): Promise<void> {
           `${verdict.address}  ${verdict.classification}  confidence ${verdict.confidence.toFixed(2)}`,
         );
         for (const item of verdict.evidence) console.log(`  - ${item.note}`);
+        for (const hypothesis of verdict.ruleHypotheses) {
+          console.log(`  rule: ${hypothesis.rule} (match ${(hypothesis.matchRate * 100).toFixed(0)}%)`);
+        }
         break;
       }
 

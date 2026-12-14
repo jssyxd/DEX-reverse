@@ -98,3 +98,13 @@ Everything keyless succeeded. One key is still missing.
   lightpanda on `https://www.tradingview.com/scripts/momentum-strategy/`:
   AG Pro Structural Momentum Oscillator by AGProLabs. All are momentum-family
   rules, the same family as 0xArchive's toy momentum example.
+
+## 2026-12-15 roadmap continued
+
+- Roadmap 1 done. `src/domain/positions.ts` rebuilds per-token round trips
+  from legs; `Features` now carries positionCount, holdingTimeMedianSeconds,
+  holdingTimeCv, and addToPositionRatio. 34 tests pass.
+- Roadmap 6 data check done. `tools/orderbook-replay.py` rebuilds the
+  AKE-USDT-SWAP book from its 800-row snapshot plus 505140 updates; after the
+  full replay the best bid is 0.008, ask 0.01008, spread 0.00208, depth 400
+  each side. The governed orderbook lake is usable for backtests.

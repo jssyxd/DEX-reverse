@@ -14,6 +14,7 @@ import type {
   Features,
   Network,
   NonEmpty,
+  RuleHypothesis,
   TradeRecord,
   Verdict,
 } from "../domain/types";
@@ -140,6 +141,7 @@ export function classify(
           note: `Only ${features.tradeCount} trades were found, fewer than the ${minTrades} needed to tell a program from a person.`,
         },
       ],
+      ruleHypotheses: [],
       computedAt: Date.now(),
     };
   }
@@ -206,8 +208,47 @@ export function classify(
     confidence,
     features,
     evidence: evidence as [Evidence, ...Evidence[]],
+    ruleHypotheses: ruleHypothesesOf(features),
     computedAt: Date.now(),
   };
+}
+
+/**
+ * Candidate rules read off the wallet's behavior, with the share of the book
+ * each explains. Only a rule with a strong match is named, so the list is a
+ * set of hypotheses to reproduce, not a dump of every weak signal.
+ */
+function ruleHypothesesOf(features: Features): RuleHypothesis[] {
+  const hypotheses: RuleHypothesis[] = [];
+  if (features.sizeConcentration !== null && features.sizeConcentration >= 0.6) {
+    hypotheses.push({
+      rule: "Trade a fixed position size",
+      matchRate: features.sizeConcentration,
+      kind: "size-concentration",
+    });
+  }
+  if (features.methodDiversity !== null && features.methodDiversity >= 0.9) {
+    hypotheses.push({
+      rule: "Call one contract method for nearly every trade",
+      matchRate: features.methodDiversity,
+      kind: "method-repetition",
+    });
+  }
+  if (features.hourOfDayEntropy <= 0.5) {
+    hypotheses.push({
+      rule: "Trade only in a fixed part of the day",
+      matchRate: 1 - features.hourOfDayEntropy,
+      kind: "hour-spread",
+    });
+  }
+  if (features.holdingTimeCv > 0 && features.holdingTimeCv < 0.5) {
+    hypotheses.push({
+      rule: "Hold every position for a fixed time",
+      matchRate: 1 / (1 + features.holdingTimeCv),
+      kind: "holding-regularity",
+    });
+  }
+  return hypotheses.sort((a, b) => b.matchRate - a.matchRate);
 }
 
 /** One dimension of the wallet's behavior, and how far it is from a person. */

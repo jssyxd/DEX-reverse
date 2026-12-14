@@ -208,7 +208,18 @@ export type EvidenceKind =
   | "gas-price-regularity"
   | "method-repetition"
   | "trade-rate"
+  | "holding-regularity"
   | "thin-sample";
+
+/** A candidate rule read off the wallet's behavior, plus how much of the book it explains. */
+export interface RuleHypothesis {
+  /** The rule in plain words. */
+  rule: string;
+  /** Share of the wallet's trades the rule explains, 0..1. */
+  matchRate: number;
+  /** The feature dimension the rule is derived from. */
+  kind: EvidenceKind;
+}
 
 export interface Evidence {
   kind: EvidenceKind;
@@ -240,5 +251,7 @@ export interface Verdict {
   confidence: number;
   features: Features;
   evidence: NonEmpty<Evidence>;
+  /** Candidate rules and their match rates, strongest first. */
+  ruleHypotheses: RuleHypothesis[];
   computedAt: number;
 }
