@@ -50,3 +50,27 @@ Everything keyless succeeded. One key is still missing.
   key is not present in any environment or `.env` file on either side. The
   user must re-supply `DEEPSEEK_API_KEY` (and the LiteLLM proxy key for the
   embedding model) to run the RD-Agent smoke test.
+
+## 2026-12-15 RD-Agent smoke test
+
+- The DeepSeek key was supplied at `W:/DEX-reverse/DEEPSEEK_API_KEY.env`.
+  `rdagent health_check` passes the chat test with `openai/deepseek-chat` and
+  `DEEPSEEK_API_BASE=https://api.deepseek.com`. The key is valid.
+- `rdagent fin_quant` first failed on `CondaConf.conda_env_name=None`; the
+  conda env `rdagent4qlib` already exists, and setting
+  `CONDA_DEFAULT_ENV=rdagent4qlib` fixes it. The loop then starts and the
+  DeepSeek chat model begins generating factor hypotheses.
+- The embedding model `litellm_proxy/gemini-embedding-001` still fails with
+  "Missing credentials", so a LiteLLM proxy key and base URL are still missing.
+  A full fin_quant run is observing whether factor generation proceeds despite
+  the embedding gap.
+- Correction found by running fin_quant. The RD-Agent runtime reads the chat
+  key from `OPENAI_API_KEY`, not `DEEPSEEK_API_KEY`; the earlier crypto run's
+  log confirms `openai_api_key='sk-…'`. With `OPENAI_API_KEY` set to the
+  DeepSeek key and `OPENAI_API_BASE=https://api.deepseek.com`, the loop runs:
+  `Start Loop 0, Step 0: direct_exp_gen`, the chat model proposes factors, the
+  coder writes them, execution runs under `conda run -n rdagent4qlib`, and the
+  feedback loop corrects a `KeyError: 'close'` by switching to the `$close`
+  column. The full Research to Hypothesis to Code to Backtest to Feedback
+  loop is observed working. The embedding gap does not block factor
+  generation.

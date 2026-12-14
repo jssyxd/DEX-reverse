@@ -13,3 +13,5 @@ probe*.ts
 bs.json
 scratch/
 exports/
+*.env
+.env
