@@ -209,3 +209,22 @@ transport spaces calls and retries, because the public endpoint drops
 connections under load. A reconstruction check against GeckoTerminal's trade
 feed reproduced the exact base-unit amounts for a swap (`208583483351` units at
 6 decimals is `208583.483351`).
+
+Four issues found during the cross-chain run were fixed. Discovery amounts
+were zero because GeckoTerminal reports human decimal strings with no decimals
+field, and it truncates trailing zeros so the fraction length cannot be
+inferred; `parseGeckoTrade` now yields a draft whose amounts stay human, and
+`GeckoTerminal` resolves real decimals from the token endpoint (native coins
+short-circuit a hard-coded decimals table) before scaling to base units. The
+native SOL out-amount included the transaction fee, so `parseTransactionBalances`
+now captures `meta.fee` and the fee payer (the first signer) and
+`nativeSolMovement` subtracts the fee from an out movement. Native SOL and
+EVM native coins were unpriced because `storeFlow` skipped `token === null`;
+it now prices them under their native token address. The Solana walk fetched
+one `getTransaction` per signature serially; it now runs a bounded
+order-preserving worker pool. The same run surfaced that recent Solana
+transactions are version 1, so the `getTransaction` call passes
+`maxSupportedTransactionVersion: 1`.
+
+The `export` command writes one wallet's detailed record to CSV, one row per
+movement, from the rows the store already assembles.
