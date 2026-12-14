@@ -144,3 +144,24 @@ bun C:/Users/da/.agents/skills/statechart/scripts/statechart.ts \
 ```
 
 The generated report and chart land in `model/chart-out`.
+
+## Related projects
+
+Projects the community uses to reverse-engineer a trading strategy from its
+trade record, or to backtest the reconstructed rules. DEX-reverse shares the
+first half of that goal: it profiles a wallet's behaviour from its trades and
+classifies it as bot or human. These projects go further, from behaviour to a
+reproducible rule set.
+
+| Project | What it does | Why it matters here |
+|---|---|---|
+| [0xArchive Quant](https://github.com/0xArchiveIO/0xarchive-quant) | Pulls a wallet's fills, profiles its style, and scores how much of the book a candidate rule reproduces | Closest sibling: wallet-behaviour profiling with a reproducibility score |
+| [Model-Trader](https://github.com/tonbistudio/model-trader) | Distills a trader's words into pass/fail strategy gates and runs a paper trader | The distillation loop maps onto feature-to-rule extraction |
+| [RD-Agent](https://github.com/microsoft/RD-Agent) | Microsoft's Research to Hypothesis to Code to Backtest to Feedback loop | Automates the hypothesis validation a rule reverse-engineer needs |
+| [hftbacktest](https://github.com/nkaz001/hftbacktest) | High-precision tick and L2/L3 backtesting | For validating reconstructed rules against real market microstructure |
+| [NautilusTrader](https://github.com/nautechsystems/nautilus_trader) | Event-driven trading platform with post-trade analysis from fills | The fills-to-round-trip reconstruction layer |
+| [vectorbt](https://github.com/polakowo/vectorbt) | Fast parameter scans and match-rate statistics | Measuring how closely a rule reproduces the original trades |
+
+The last three are keyless tools over local data. The first three each need a
+credential or a data feed to run end to end; what exactly they need is recorded
+in `research/strategy-reverse-engineering.md`.
