@@ -50,9 +50,13 @@ chain is reached.
 | Scroll | `scroll` |
 | Linea | `linea` |
 | Celo | `celo` |
+| Solana | `solana` |
 
-Solana is not in the list. Its addresses are base58 and its transaction hash is
-a signature, so it needs its own adapter rather than an entry in the registry.
+Solana has its own adapter rather than a registry entry: its addresses and
+signatures are base58 and its wire model is slots, lamports, and
+per-signature transactions, so the shared parsers are chain aware and its
+history comes from `src/sources/solana.ts` against
+`api.mainnet-beta.solana.com`.
 
 Which source serves which chain, and the failure modes to recognise, are in
 [research/chain-coverage.md](research/chain-coverage.md). The short version:

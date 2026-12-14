@@ -147,6 +147,20 @@ Lightpanda stays useful for a page that genuinely needs JavaScript and is
 not behind a challenge. That is not the case for the endpoints this engine
 reads.
 
+## Solana synthesis
+
+Two designs were explored in parallel and cross-judged. The base keeps one
+identifier brand and one store, and makes the parsers chain-aware through a
+total `ADDRESS_FORMATS` map keyed by the closed `Network` union, so a base58
+`Address` for `eth` is unrepresentable and adding a chain without a format
+row is a compile error. The cross-judge found one shared bug neither design
+owned, and it is now fixed at the root: `upsertLeg` updates the amount on
+conflict rather than letting the first writer's amount win, because discovery
+amounts arrive as human decimals on both EVM and Solana while history
+amounts are base units. Three grafts from the losing design landed: parse
+base58 without lowercasing in the price source, keep native SOL (mint null)
+distinct from wrapped SOL (So111...12), and skip failed signatures.
+
 ## Verified end to end
 
 The engine was run over every chain in the registry on 2026-12-14, with
@@ -168,6 +182,7 @@ a failure.
 | Scroll | bot |
 | Linea | bot and insufficient |
 | Celo | bot and insufficient |
+| Solana | insufficient (thin wallets) |
 
 Every chain returned paired trades, which means the discovery stage stored
 both sides of the swaps and the history stage joined them.
@@ -185,4 +200,12 @@ Its history has a keyless source that works:
 `solana-rpc.publicnode.com` answers but returns an empty array for
 `getSignaturesForAddress`, which is useless for history.
 
-So Solana needs its own adapter rather than a new entry in a map.
+The adapter in `src/sources/solana.ts` reads a wallet's signature list with
+`getSignaturesForAddress`, recovers each movement from the pre and post token
+balances of `getTransaction`, and diff's the wallet's lamports for native SOL.
+The cursor is the `before` signature, and a per-instance memo shares one
+`getTransaction` between the flow and transaction streams. The default
+transport spaces calls and retries, because the public endpoint drops
+connections under load. A reconstruction check against GeckoTerminal's trade
+feed reproduced the exact base-unit amounts for a swap (`208583483351` units at
+6 decimals is `208583.483351`).
