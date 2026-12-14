@@ -5,14 +5,19 @@
  * GeckoTerminal and Blockscout never appear outside `src/sources`.
  */
 
-// EVM chains only. Solana uses base58 addresses and has no Blockscout
-// equivalent, so it stays out of the union rather than being half-supported.
-export const NETWORKS = ["eth", "bsc", "base", "arbitrum"] as const;
-export type Network = (typeof NETWORKS)[number];
+import type { Network } from "../chains";
 
-export function isNetwork(value: string): value is Network {
-  return (NETWORKS as readonly string[]).includes(value);
-}
+/**
+ * The chain is named in `src/chains.ts`, which also says how each chain is
+ * reached. It is imported rather than declared here so the registry stays
+ * the one place a chain is described.
+ *
+ * Solana is not in the union. Its addresses are base58 and its transaction
+ * hash is a signature, so it needs its own adapter rather than an entry in
+ * a map.
+ */
+export { isNetwork, NETWORKS } from "../chains";
+export type { Network } from "../chains";
 
 declare const brand: unique symbol;
 type Brand<T, B extends string> = T & { readonly [brand]: B };

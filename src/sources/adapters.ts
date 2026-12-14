@@ -9,11 +9,7 @@
  */
 import type { Address, Network, PoolKey, TokenAddress } from "../domain/types";
 import { parseAddress, parseTokenAddress, parseTxHash, poolKey } from "../domain/ids";
-import {
-  BLOCKSCOUT_MIN_INTERVAL_MS,
-  GECKOTERMINAL_MIN_INTERVAL_MS,
-  fetchJson,
-} from "../net/http";
+import { GECKOTERMINAL_MIN_INTERVAL_MS, fetchJson } from "../net/http";
 import type {
   FlowTick,
   Page,
@@ -150,6 +146,10 @@ export function parseGeckoTrade(
     fromDecimals: 0,
     toDecimals: 0,
     volumeUsd: toNumber(pick(a, "volume_in_usd")),
+    // A pool knows the price of the tokens it trades, so the price of each
+    // side comes with the trade rather than costing a lookup later.
+    fromPriceUsd: toNumber(pick(a, "price_from_in_usd")),
+    toPriceUsd: toNumber(pick(a, "price_to_in_usd")),
   };
 }
 
@@ -183,189 +183,5 @@ export class GeckoTerminal implements PoolSource, PoolTradeSource {
       if (tick) items.push(tick);
     }
     return { items, next: null };
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Blockscout
-// ---------------------------------------------------------------------------
-
-/**
- * Blockscout v2 host per network. Only `eth` is wired; add a second chain
- * with one more entry.
- */
-export const BLOCKSCOUT_HOSTS: Partial<Record<Network, string>> = {
-  eth: "https://eth.blockscout.com",
-};
-
-/** `next_page_params` shape Blockscout uses to page 50 items at a time. */
-interface BlockscoutCursor {
-  index?: unknown;
-  block_number?: unknown;
-}
-
-/** A Blockscout v2 list response: `items` plus a raw `next_page_params`. */
-interface BlockscoutPage {
-  items?: unknown[];
-  next_page_params?: unknown;
-}
-
-/** Resolve the API base URL for a network, or throw when it is not wired. */
-function blockscoutBase(network: Network): string {
-  const host = BLOCKSCOUT_HOSTS[network];
-  if (!host) throw new Error(`no Blockscout host wired for network: ${network}`);
-  return `${host}/api/v2`;
-}
-
-/** Serialize a raw `next_page_params` object into the cursor string. */
-function cursorString(nextPageParams: unknown): string | null {
-  if (nextPageParams == null) return null;
-  return JSON.stringify(nextPageParams);
-}
-
-/** Build a URL, appending the cursor's `index`/`block_number` when present. */
-function buildUrl(base: string, cursor: string | null): string {
-  if (!cursor) return base;
-  let params: BlockscoutCursor;
-  try {
-    params = JSON.parse(cursor) as BlockscoutCursor;
-  } catch {
-    return base;
-  }
-  const parts: string[] = [];
-  if (params.index != null) parts.push(`index=${encodeURIComponent(String(params.index))}`);
-  if (params.block_number != null) {
-    parts.push(`block_number=${encodeURIComponent(String(params.block_number))}`);
-  }
-  return parts.length ? `${base}?${parts.join("&")}` : base;
-}
-
-/**
- * Parse one Blockscout token-transfer item into a `FlowTick`, or null when
- * the wallet is neither the `from` nor the `to` (and therefore skipped).
- *
- * `usdValue` is null because a transfer item carries no price; the caller
- * resolves prices from the token endpoint. For native-coin movements the
- * `token` is null and decimals fall back to `total.decimals`.
- */
-export function parseBlockscoutTransfer(
-  raw: unknown,
-  network: Network,
-  wallet: Address,
-): FlowTick | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const from = (asString(pick(raw, "from", "hash")) ?? "").toLowerCase();
-  const to = (asString(pick(raw, "to", "hash")) ?? "").toLowerCase();
-  const w = wallet.toLowerCase();
-  let direction: "in" | "out";
-  if (from === w) direction = "out";
-  else if (to === w) direction = "in";
-  else return null;
-  const token = parseTokenAddress(asString(pick(raw, "token", "address_hash")));
-  return {
-    network,
-    wallet,
-    txHash: parseTxHash(asString(pick(raw, "transaction_hash")) ?? ""),
-    blockNumber: toInt(pick(raw, "block_number")),
-    blockTimestamp: isoTimestampToUnixSeconds(pick(raw, "timestamp")),
-    token,
-    symbol: asString(pick(raw, "token", "symbol")),
-    decimals: toInt(pick(raw, "token", "decimals") ?? pick(raw, "total", "decimals")),
-    direction,
-    amountBaseUnits: toBigInt(pick(raw, "total", "value")),
-    usdValue: null,
-  };
-}
-
-/**
- * Parse one Blockscout address-transaction item into a `TxTick`, or null
- * when the item is not an object.
- *
- * `method` prefers `decoded_input.method_call`, falling back to the raw
- * `method`. `gasPrice` comes from `max_fee_per_gas` (wei). `gasUsed` and
- * `gasLimit` are not present on this endpoint, and `feeUsd` is null
- * because the source gives wei with no USD price at this layer.
- */
-export function parseBlockscoutTransaction(
-  raw: unknown,
-  network: Network,
-  wallet: Address,
-): TxTick | null {
-  if (typeof raw !== "object" || raw === null) return null;
-  const methodCall = asString(pick(raw, "decoded_input", "method_call"));
-  const rawMethod = asString(pick(raw, "method"));
-  const maxFee = pick(raw, "max_fee_per_gas");
-  return {
-    network,
-    wallet,
-    txHash: parseTxHash(asString(pick(raw, "hash")) ?? ""),
-    blockNumber: toInt(pick(raw, "block_number")),
-    blockTimestamp: isoTimestampToUnixSeconds(pick(raw, "timestamp")),
-    method: methodCall ?? rawMethod,
-    nonce: pick(raw, "nonce") == null ? null : toInt(pick(raw, "nonce")),
-    gasUsed: null,
-    gasLimit: null,
-    gasPrice: maxFee == null ? null : toBigInt(maxFee),
-    feeUsd: null,
-  };
-}
-
-/**
- * Blockscout adapters for a wallet's token flows, transactions, and the
- * keyless USD price of one token.
- */
-export class Blockscout implements WalletFlowSource, WalletTxSource {
-  /** Fetch one page (50) of a wallet's token transfers, newest first. */
-  async walletFlows(
-    network: Network,
-    wallet: Address,
-    cursor: string | null,
-  ): Promise<Page<FlowTick>> {
-    const url = buildUrl(`${blockscoutBase(network)}/addresses/${wallet}/token-transfers`, cursor);
-    const body = await fetchJson<BlockscoutPage>(url, {
-      minIntervalMs: BLOCKSCOUT_MIN_INTERVAL_MS,
-    });
-    const items: FlowTick[] = [];
-    for (const item of body.items ?? []) {
-      const tick = parseBlockscoutTransfer(item, network, wallet);
-      if (tick) items.push(tick);
-    }
-    return { items, next: cursorString(body.next_page_params) };
-  }
-
-  /** Fetch one page (50) of a wallet's transactions, newest first. */
-  async walletTransactions(
-    network: Network,
-    wallet: Address,
-    cursor: string | null,
-  ): Promise<Page<TxTick>> {
-    const url = buildUrl(`${blockscoutBase(network)}/addresses/${wallet}/transactions`, cursor);
-    const body = await fetchJson<BlockscoutPage>(url, {
-      minIntervalMs: BLOCKSCOUT_MIN_INTERVAL_MS,
-    });
-    const items: TxTick[] = [];
-    for (const item of body.items ?? []) {
-      const tick = parseBlockscoutTransaction(item, network, wallet);
-      if (tick) items.push(tick);
-    }
-    return { items, next: cursorString(body.next_page_params) };
-  }
-
-  /**
-   * The USD price and the unit of one token, from the keyless token
-   * endpoint. A token with no rate keeps a null price and the decimals the
-   * endpoint reported.
-   */
-  async tokenInfo(network: Network, token: TokenAddress): Promise<TokenInfo> {
-    const url = `${blockscoutBase(network)}/tokens/${token}`;
-    const body = await fetchJson<{ exchange_rate?: unknown; decimals?: unknown }>(url, {
-      minIntervalMs: BLOCKSCOUT_MIN_INTERVAL_MS,
-    });
-    if (body == null) return { usdRate: null, decimals: 0 };
-    const rate = body.exchange_rate == null ? null : Number(body.exchange_rate);
-    return {
-      usdRate: rate !== null && Number.isFinite(rate) ? rate : null,
-      decimals: toInt(body.decimals),
-    };
   }
 }

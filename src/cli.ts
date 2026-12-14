@@ -8,7 +8,10 @@
 import { parseAddress } from "./domain/ids";
 import { isNetwork, NETWORKS } from "./domain/types";
 import type { Network } from "./domain/types";
-import { Blockscout, GeckoTerminal } from "./sources/adapters";
+import { CHAIN_NAMES } from "./chains";
+import { ChainHistory } from "./sources/chain-history";
+import { GeckoTerminal } from "./sources/adapters";
+import { GeckoTerminalPrice } from "./sources/price";
 import { Store } from "./store/store";
 import { ClassifyStage } from "./stages/classify";
 import { DiscoverStage } from "./stages/discover";
@@ -89,6 +92,8 @@ const USAGE = `dex-reverse, a keyless on-chain wallet screener for DEX activity.
 Options
   --db PATH            SQLite file. Default ./dex.db
   --networks LIST      Comma separated. Default eth
+                       Known:   
+                         eth bsc base arbitrum polygon_pos optimism avax zksync scroll linea celo
   --pool-pages N       Pool pages to read per network. Default 1
   --max-pools N        Pools to read per network. Default 10
   --top-n N            Wallets to keep per network. Default 20
@@ -115,9 +120,10 @@ async function main(): Promise<void> {
   const store = Store.open(dbPath);
 
   const gecko = new GeckoTerminal();
-  const blockscout = new Blockscout();
+  const prices = new GeckoTerminalPrice();
+  const chainHistory = new ChainHistory(store);
   const discover = new DiscoverStage(store, gecko, gecko);
-  const history = new HistoryStage(store, blockscout, blockscout, blockscout);
+  const history = new HistoryStage(store, chainHistory, chainHistory, prices);
   const classify = new ClassifyStage(store);
 
   try {

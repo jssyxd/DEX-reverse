@@ -391,6 +391,22 @@ export class Store {
     );
   }
 
+  /**
+   * The tokens a wallet has been seen moving.
+   *
+   * The public RPC can only filter logs by a contract address, so the caller
+   * needs the token list. The pool trades already named them.
+   */
+  listWalletTokens(network: Network, wallet: Address): TokenAddress[] {
+    const rows = this.db
+      .query<{ token: string }, [Network, string]>(
+        `SELECT DISTINCT token FROM trade_legs
+         WHERE network = ? AND wallet = ? AND token != ''`,
+      )
+      .all(network, wallet);
+    return rows.map((row) => row.token as TokenAddress);
+  }
+
   // ------------------------------------------------------------ token prices
 
   /**

@@ -1,0 +1,163 @@
+# Chain coverage
+
+What each public chain can be screened on, keylessly, and why.
+
+Every row was checked by making the request. The commands are in the shell
+history of the sessions that produced the reports beside this file.
+
+## The short answer
+
+Discovery works on every chain. History works on every chain through one of
+two sources. The pair of them covers nine of the eleven chains that were
+asked for, and the two that are left are not blocked by a missing key but by
+a missing index.
+
+| Chain | Discovery | History | USD price |
+|---|---|---|---|
+| Ethereum | GeckoTerminal | Blockscout | Blockscout or GeckoTerminal |
+| Base | GeckoTerminal | Blockscout, public RPC | GeckoTerminal |
+| BNB Chain | GeckoTerminal | public RPC | GeckoTerminal |
+| Arbitrum | GeckoTerminal | public RPC | GeckoTerminal |
+| Polygon | GeckoTerminal | public RPC or Blockscout | GeckoTerminal |
+| Optimism | GeckoTerminal | Blockscout, public RPC | Blockscout or GeckoTerminal |
+| Avalanche | GeckoTerminal | public RPC | GeckoTerminal |
+| zkSync Era | GeckoTerminal | Blockscout | GeckoTerminal |
+| Scroll | GeckoTerminal | Blockscout or public RPC | GeckoTerminal |
+| Linea | GeckoTerminal | public RPC | GeckoTerminal |
+| Celo | GeckoTerminal | Blockscout | GeckoTerminal |
+| Solana | GeckoTerminal | Solana public RPC | GeckoTerminal |
+
+## Discovery
+
+GeckoTerminal answers for every chain tried, with no key. The two facts the
+engine already relies on hold on all of them:
+
+- The pool list paginates, 20 pools a page.
+- The trades endpoint returns at most 300 records and its `page` parameter
+  does not paginate. Pages 1, 2 and 3 returned the same records on every
+  chain, with the same oldest timestamp.
+
+The trade records carry the same fields on every chain, so the existing
+adapter needs no change beyond the network name.
+
+Two spellings bite. Polygon is `polygon_pos` and Avalanche is `avax`, not
+`polygon` and `avalanche`. A network id that carries an address suffix, the
+shape `polygon_pos_0xabc`, breaks the code that takes the address out of the
+id by splitting on the first underscore.
+
+No other keyless source names wallets. DEX Screener answers for a search, for
+token profiles and for token boosts, but every one of them returns tokens,
+pools or counts. GeckoTerminal's per pool trade list is the only source found
+that puts a wallet address in the response.
+
+## History
+
+Blockscout runs one instance per chain and the list of them is in
+`raw.githubusercontent.com/blockscout/chainscout/main/data/chains.json`, under
+the explorers whose `hostedBy` is `blockscout`.
+
+The address token transfers and the address transactions endpoints answer on
+these hosts:
+
+```
+eth.blockscout.com         base.blockscout.com     polygon.blockscout.com
+zksync.blockscout.com      celo.blockscout.com      explorer.optimism.io
+scrollscan.com
+```
+
+Arbitrum's instance answers with HTTP 500 and 524, which is a broken server
+rather than a block. The public RPC path covers it instead.
+
+BNB Chain and Avalanche have no Blockscout instance at all. Their wildcards
+answer with the literal body `default backend - 404`.
+
+Two failure modes must be told apart, because they need different handling:
+
+- HTTP 403 with the body `Just a moment...` and the header
+  `Cf-Mitigated: challenge` is Cloudflare. It is intermittent: the same
+  Base endpoint answered 200 and then 403 minutes apart. A retry with a
+  pause gets through.
+- HTTP 404 with the body `default backend - 404` is a missing instance. No
+  retry will help.
+
+The public RPC path is `eth_getLogs` with an explicit `address` filter on the
+token contract and the Transfer topic. It answered on Base, Optimism,
+Polygon, Avalanche and BNB. Two limits come with it: a request that would
+return more than 20000 logs is refused with
+`query exceeds max results 20000, retry with the range`, so the window has
+to be cut down, and a request for a block that is more than a few thousand
+back is refused as an archive request.
+
+## The USD price
+
+Blockscout serves the price of a token from `/api/v2/tokens/{address}` and
+only Ethereum and Optimism answer it. On the other chains the same path
+answers 404, and on Base and Polygon it is the endpoint that draws the
+Cloudflare challenge rather than the address endpoints.
+
+GeckoTerminal serves the price of a token from the pools it trades in. The
+pool attributes carry `base_token_price_usd` and `quote_token_price_usd`,
+and the token endpoint that lists the pools of one token answered 200 on
+every chain tried. That makes GeckoTerminal the price source for every
+chain, and it is already the discovery source, so no new host is introduced.
+
+The price is the price of one whole token, so the engine's price lookups
+need the token's decimals as well. GeckoTerminal does not return them.
+Blockscout returns decimals on the chains whose token endpoint answers,
+and the engine can fall back to the decimal count it already knows from the
+transfer records, which carry the token's decimals.
+
+## RouteScan
+
+RouteScan is not usable for this project. Its Etherscan compatible API
+answers for Ethereum, Avalanche, Mantle and Boba, and for nothing else that
+was asked for. Base, BNB, Arbitrum, Polygon, Optimism, zkSync, Linea,
+Scroll and Fantom all answer HTTP 200 with the body
+`{"status":"0","message":"chain not supported","result":null}`, which reads
+as a success unless the body is checked.
+
+Its response shape is also the older Etherscan one, with flat field names
+such as `timeStamp`, `from` and `tokenDecimal`, where the engine reads the
+nested Blockscout shape. It has no token price without a key, and no endpoint
+that names the traders of a pool.
+
+The free tier allows two requests a second and ten thousand a day. It
+answered forty concurrent requests without a 429.
+
+## firecrawl
+
+The `firecrawl/skills` repository is a catalogue of skill files, not
+scrapers. Every skill it ships needs `FIRECRAWL_API_KEY` for the hosted
+service, or `FIRECRAWL_API_URL` for a self hosted stack. There is no keyless
+skill in it.
+
+It is also the wrong shape of tool. The engine parses JSON from a documented
+API, deterministically, over plain HTTP. Firecrawl turns HTML into markdown
+or into a schema an LLM fills in, which would put a key, a per call cost and
+a model in the middle of a path that is currently free and exact.
+
+## Lightpanda and agent-browser
+
+Lightpanda executes JavaScript, so it can read a page that needs it. It does
+not get past a Cloudflare managed challenge. Against Base's Blockscout it
+reported HTTP 403 with `err=BotChallenge` while plain curl got the same
+403. A browser that cannot solve the challenge is not a way around it.
+
+Lightpanda stays useful for a page that genuinely needs JavaScript and is
+not behind a challenge. That is not the case for the endpoints this engine
+reads.
+
+## Solana
+
+Solana is not an EVM chain and does not fit the engine's types. Its
+addresses are base58, its transaction hash is a base58 signature, and its
+block number is a slot. The `Address` and `TxHash` brands, the address
+checks in `src/domain/ids.ts` and the Blockscout adapter all assume EVM.
+
+Its history has a keyless source that works:
+`api.mainnet-beta.solana.com` answers `getSignaturesForAddress` and
+`getTransaction` with real data and no key. The free tier of
+`solana-rpc.publicnode.com` answers but returns an empty array for
+`getSignaturesForAddress`, which is useless for history.
+
+So Solana needs its own adapter rather than a new entry in a map.

@@ -130,7 +130,9 @@ export class HistoryStage {
         cached === undefined
           ? await this.prices.tokenInfo(network, flow.token)
           : { usdRate: cached, decimals: flow.decimals };
-      if (info.decimals > 0) decimals = info.decimals;
+      // A source that does not know the decimals leaves them alone, which is
+      // different from saying the token has none.
+      if (info.decimals !== null && info.decimals > 0) decimals = info.decimals;
       if (info.usdRate !== null) {
         usdValue = (Number(flow.amountBaseUnits) / 10 ** decimals) * info.usdRate;
       }

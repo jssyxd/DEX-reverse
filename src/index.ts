@@ -30,7 +30,11 @@ export {
   MIN_TRADES_FOR_VERDICT,
 } from "./stages/features";
 
-export { Blockscout, GeckoTerminal } from "./sources/adapters";
+export { GeckoTerminal } from "./sources/adapters";
+export { Blockscout } from "./sources/blockscout";
+export { ChainHistory } from "./sources/chain-history";
+export { GeckoTerminalPrice } from "./sources/price";
+export { RpcWalletFlows } from "./sources/rpc";
 
 export * from "./domain/types";
 export {

@@ -52,6 +52,26 @@ export function recordPoolTrade(
   network: Network,
   trade: TradeTick,
 ): void {
+  // The price of each token comes with the trade, so it is recorded now
+  // rather than looked up later at the cost of a rate limited call.
+  if (trade.fromPriceUsd > 0) {
+    store.setTokenPrice(network, trade.fromToken, trade.fromPriceUsd);
+  }
+  if (trade.toPriceUsd > 0) {
+    store.setTokenPrice(network, trade.toToken, trade.toPriceUsd);
+  }
+  // The trade's own value and its two amounts give the price of each token
+  // as well, for the chains whose pool source does not report a price.
+  if (trade.fromDecimals > 0 && trade.toDecimals > 0 && trade.volumeUsd > 0) {
+    const fromAmount = Number(trade.fromAmountBaseUnits) / 10 ** trade.fromDecimals;
+    const toAmount = Number(trade.toAmountBaseUnits) / 10 ** trade.toDecimals;
+    if (fromAmount > 0) {
+      store.setTokenPrice(network, trade.fromToken, trade.volumeUsd / fromAmount);
+    }
+    if (toAmount > 0) {
+      store.setTokenPrice(network, trade.toToken, trade.volumeUsd / toAmount);
+    }
+  }
   store.upsertTrade({
     network,
     wallet: trade.wallet,

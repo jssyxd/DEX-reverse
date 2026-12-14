@@ -39,6 +39,14 @@ export interface TradeTick {
   fromDecimals: number;
   toDecimals: number;
   volumeUsd: number;
+  /**
+   * The USD price of one whole token, as the source reported it.
+   *
+   * A pool knows the price of the tokens it trades, so the price comes free
+   * with the trade instead of costing a rate limited lookup later.
+   */
+  fromPriceUsd: number;
+  toPriceUsd: number;
 }
 
 /** A token movement of one wallet, as the source saw it. */
@@ -81,9 +89,13 @@ export interface Page<T> {
 
 /** The price and the unit of one token. */
 export interface TokenInfo {
+  /** USD price of one whole token. Null when no source prices it. */
   usdRate: number | null;
-  /** Decimals of the token. Zero when the source does not say. */
-  decimals: number;
+  /**
+   * Decimals of the token. Null when no source reports them, which is a
+   * different statement from zero decimals.
+   */
+  decimals: number | null;
 }
 
 /** Pools ranked by volume on one network. */
