@@ -231,8 +231,13 @@ export class Store {
    *
    * The key is the transaction, the direction, and the token. A source that
    * reports the same movement twice, or a second source that reports the
-   * same movement, both land on one row. The amount of the first writer
-   * wins and a later source may only fill in the USD value it knows.
+   * same movement, both land on one row.
+   *
+   * A zero amount means the source could not read the amount, never that
+   * the movement was of nothing. So when two writers disagree, the non-zero
+   * amount wins. Discovery reports amounts as human decimals on some
+   * chains, which parse to zero; history reports base units, and that value
+   * must not be lost to the writer that ran first.
    */
   upsertLeg(leg: LegInput): void {
     this.db
@@ -244,6 +249,10 @@ export class Store {
          ON CONFLICT(network, wallet, tx_hash, direction, token) DO UPDATE SET
            symbol = COALESCE(trade_legs.symbol, excluded.symbol),
            decimals = CASE WHEN trade_legs.decimals = 0 THEN excluded.decimals ELSE trade_legs.decimals END,
+           amount_base_units = CASE
+             WHEN trade_legs.amount_base_units = '0' THEN excluded.amount_base_units
+             ELSE trade_legs.amount_base_units
+           END,
            usd_value = COALESCE(trade_legs.usd_value, excluded.usd_value)`,
       )
       .run(
