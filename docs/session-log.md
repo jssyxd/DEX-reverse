@@ -28,3 +28,25 @@ Findings this turn:
   `tools/nautilus-parquet-smoke.py`.
 - HuggingFace sample and the four project deployments are running in parallel
   workers; results append to this log when they land.
+
+## 2026-12-15 deployment results
+
+Everything keyless succeeded. One key is still missing.
+
+- 0xArchive sample. The HuggingFace dataset downloaded in full into
+  `/home/da/projects/archive-sample`: 334 files, 328 Parquet, 33,932,823 rows
+  across hyperliquid, hyperliquid_hip3, and lighter. The
+  `0xarchive-backtest[curated]` v0.3.2 wheel installs into a venv, and the
+  bundled `hyperliquid-queue-replay` offline suite passes 16/16 tests. The
+  live path stops with `Set OXARCHIVE_API_KEY to fetch an uncached page`, which
+  is the expected key gate.
+- Deployments, all into `/home/da/projects` and all keyless:
+  - `0xarchive-quant` is a Claude Code plugin repo, not a Python package; the
+    engine is the `0xarchive-backtest` PyPI wheel, and its `0xbt` CLI runs.
+  - `model-trader` v0.1.0 installs and its scaffold CLI verifies.
+  - `hftbacktest` v2.4.4 installs after a Rust compile and imports.
+  - `vectorbt` v1.2.2 installs and imports.
+- Remaining gap. RD-Agent is installed and has run before, but the DeepSeek
+  key is not present in any environment or `.env` file on either side. The
+  user must re-supply `DEEPSEEK_API_KEY` (and the LiteLLM proxy key for the
+  embedding model) to run the RD-Agent smoke test.
