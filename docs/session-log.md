@@ -121,3 +121,13 @@ Everything keyless succeeded. One key is still missing.
   deterministic 70% train split and scores the held-out 30%, reporting the
   held-out classifier accuracy next to the in-sample number. Not yet run end
   to end because it needs a fresh labelled set and a pool scan.
+
+## 2026-12-15 roadmap 6
+
+- Roadmap 6 done. `tools/hftbacktest-ake.py` converts the AKE-USDT-SWAP
+  governed orderbook Parquet into an hftbacktest feed (505940 depth events,
+  vectorized) and replays a toy passive market maker through
+  `HashMapMarketDepthBacktest` with a risk-adverse queue model and fees. It
+  ends with position -1, balance 0.00989, fee 6.9e-6, one fill. The
+  W:/database orderbook lake now runs through hftbacktest, not just through
+  the nautilus TradeTick smoke.
