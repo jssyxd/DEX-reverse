@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { GeckoTradeDraft } from "../src/sources/adapters";
-import { aggregateWalletTrades, discoverTiers } from "../src/recon/discover";
+import {
+  aggregateWalletTrades,
+  discoverTiers,
+  persistDiscoveredTrades,
+} from "../src/recon/discover";
+import { Store } from "../src/store/store";
+import { parseAddress } from "../src/domain/ids";
 
 const originalFetch = globalThis.fetch;
 const originalInterval = process.env.RECON_GECKO_INTERVAL_MS;
@@ -423,5 +429,91 @@ describe("discoverTiers", () => {
     expect(Date.now() - startedAt).toBeLessThan(1000);
     expect(report.poolsScanned).toBe(1);
     expect(report.tradesSeen).toBe(1);
+  });
+});
+
+describe("discoverTiers onTrades and persistence", () => {
+  test("calls onTrades with each scanned pool's parsed trades", async () => {
+    const poolA = `0x${"1".repeat(40)}`;
+    const poolB = `0x${"2".repeat(40)}`;
+    mockFetch((url) => {
+      if (url.includes("/pools?page=1")) {
+        return jsonResponse({ data: [poolWire(poolA), poolWire(poolB)] });
+      }
+      if (url.endsWith(`/pools/${poolA}/trades`)) {
+        return jsonResponse({
+          data: [
+            tradeWire({
+              wallet: walletAddress(1),
+              tx: txHash(1),
+              ts: "2026-12-16T00:00:00Z",
+              kind: "buy",
+              volume: "10",
+            }),
+          ],
+        });
+      }
+      if (url.endsWith(`/pools/${poolB}/trades`)) {
+        return jsonResponse({
+          data: [
+            tradeWire({
+              wallet: walletAddress(2),
+              tx: txHash(2),
+              ts: "2026-12-16T00:01:00Z",
+              kind: "sell",
+              volume: "20",
+              anomalous: true,
+            }),
+          ],
+        });
+      }
+      throw new Error(`unexpected url ${url}`);
+    });
+
+    const seen: Array<{ pool: string; wallets: string[] }> = [];
+    const report = await discoverTiers({
+      network: "eth",
+      maxPools: 2,
+      targets: [10],
+      minIntervalMs: 0,
+      onTrades: (trades, context) => {
+        seen.push({
+          pool: context.pool,
+          wallets: trades.map((trade) => trade.wallet as string),
+        });
+      },
+    });
+
+    expect(report.tradesSeen).toBe(1);
+    expect(seen).toEqual([
+      { pool: poolA, wallets: [walletAddress(1)] },
+      { pool: poolB, wallets: [] },
+    ]);
+  });
+
+  test("persistDiscoveredTrades stores prices, paired legs, volume and pool link", () => {
+    const store = Store.open(":memory:");
+    const trade = {
+      ...draft(1, { pool: "pool-a", kind: "buy", volumeUsd: 42 }),
+      fromAmountHuman: "2",
+      toAmountHuman: "1.5",
+      fromPriceUsd: 10,
+      toPriceUsd: 20,
+    };
+    const wallet = parseAddress(trade.wallet, "eth");
+
+    persistDiscoveredTrades(store, "eth", trade.pool, [trade]);
+
+    expect(store.listWalletTokens("eth", wallet).sort()).toEqual(
+      [trade.fromToken, trade.toToken].sort(),
+    );
+    expect(store.getTokenPrice("eth", trade.fromToken)).toBe(10);
+    expect(store.getTokenPrice("eth", trade.toToken)).toBe(20);
+    const trades = store.listTrades("eth", wallet);
+    expect(trades).toHaveLength(1);
+    expect(trades[0]?.pairing).toBe("paired");
+    expect(trades[0]?.volumeUsd).toBe(42);
+    expect(trades[0]?.legs.map((leg) => leg.direction).sort()).toEqual(["in", "out"]);
+    store.close();
   });
 });

@@ -308,3 +308,176 @@ describe("fetchWalletWindow", () => {
     store.close();
   });
 });
+
+describe("coverage truth edge cases", () => {
+  test("an empty page with a non-null next is not exhaustion", async () => {
+    const store = Store.open(":memory:");
+    let page = 0;
+    const history = fakeHistory({
+      flows: async () => {
+        page += 1;
+        return page === 1
+          ? { items: [], next: "more" }
+          : { items: [flow(1, 2000)], next: null };
+      },
+    });
+    const coverage = await fetchWalletWindow(store, history, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+    });
+    expect(page).toBe(2);
+    expect(coverage.flowPages).toBe(2);
+    expect(coverage.flowsStored).toBe(1);
+    expect(coverage.reachedSince).toBe(true);
+    store.close();
+  });
+
+  test("records the provider that answered as trade source", async () => {
+    const store = Store.open(":memory:");
+    const history = fakeHistory({
+      flows: async () => ({
+        items: [flow(1, 2000)],
+        next: null,
+        provider: "etherscan",
+      }),
+      txs: async () => ({
+        items: [tx(1, 2000)],
+        next: null,
+        provider: "etherscan",
+      }),
+    });
+    const coverage = await fetchWalletWindow(store, history, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+    });
+    expect(coverage.source).toBe("etherscan");
+    expect(store.listTrades(NETWORK, WALLET)[0]?.source).toBe("etherscan");
+    store.close();
+  });
+
+  test("a failed stream marks coverage truncated instead of untruncated error", async () => {
+    const store = Store.open(":memory:");
+    const failing = fakeHistory({
+      flows: async () => {
+        throw new Error("provider down");
+      },
+    });
+    const coverage = await fetchWalletWindow(store, failing, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+    });
+    expect(coverage.reachedSince).toBe(false);
+    expect(coverage.truncated).toBe(true);
+    expect(coverage.errors).toEqual(["provider down"]);
+    store.close();
+  });
+});
+
+describe("flow pricing in fetchWalletWindow", () => {
+  test("reuses a cached token price without calling the price source", async () => {
+    const store = Store.open(":memory:");
+    const token = "0x00000000000000000000000000000000000000aa" as FlowTick["token"];
+    store.setTokenPrice(NETWORK, token!, 2);
+    let calls = 0;
+    const history = fakeHistory({
+      flows: async () => ({
+        items: [
+          flow(1, 2000, {
+            token,
+            decimals: 18,
+            amountBaseUnits: 3_000_000_000_000_000_000n,
+            usdValue: null,
+          }),
+        ],
+        next: null,
+      }),
+    });
+    const prices = {
+      tokenInfo: async () => {
+        calls += 1;
+        return { usdRate: 999, decimals: 18 };
+      },
+    };
+
+    await fetchWalletWindow(store, history, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+      prices,
+    });
+
+    expect(calls).toBe(0);
+    expect(store.listLegs(NETWORK, WALLET)[0]?.usdValue).toBeCloseTo(6);
+    expect(store.listTrades(NETWORK, WALLET)[0]?.volumeUsd).toBeCloseTo(6);
+    store.close();
+  });
+
+  test("queries a missing price and fills missing decimals", async () => {
+    const store = Store.open(":memory:");
+    const token = "0x00000000000000000000000000000000000000bb" as FlowTick["token"];
+    let calls = 0;
+    const history = fakeHistory({
+      flows: async () => ({
+        items: [
+          flow(1, 2000, {
+            token,
+            decimals: 0,
+            amountBaseUnits: 2_000_000n,
+            usdValue: null,
+          }),
+        ],
+        next: null,
+      }),
+    });
+    const prices = {
+      tokenInfo: async () => {
+        calls += 1;
+        return { usdRate: 5, decimals: 6 };
+      },
+    };
+
+    await fetchWalletWindow(store, history, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+      prices,
+    });
+
+    expect(calls).toBe(1);
+    expect(store.getTokenPrice(NETWORK, token!)).toBe(5);
+    const legs = store.listLegs(NETWORK, WALLET);
+    expect(legs[0]?.decimals).toBe(6);
+    expect(legs[0]?.usdValue).toBeCloseTo(10);
+    store.close();
+  });
+
+  test("caches the answer so a second flow does not call the price source", async () => {
+    const store = Store.open(":memory:");
+    const token = "0x00000000000000000000000000000000000000dd" as FlowTick["token"];
+    let calls = 0;
+    const history = fakeHistory({
+      flows: async () => ({
+        items: [
+          flow(1, 2000, { token, decimals: 6, amountBaseUnits: 2_000_000n, usdValue: null }),
+          flow(2, 2100, { token, decimals: 6, amountBaseUnits: 3_000_000n, usdValue: null }),
+        ],
+        next: null,
+      }),
+    });
+    const prices = {
+      tokenInfo: async () => {
+        calls += 1;
+        return { usdRate: 5, decimals: 6 };
+      },
+    };
+
+    await fetchWalletWindow(store, history, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+      prices,
+    });
+
+    expect(calls).toBe(1);
+    const legs = store.listLegs(NETWORK, WALLET);
+    expect(legs.map((leg) => leg.usdValue)).toEqual([10, 15]);
+    store.close();
+  });
+});

@@ -40,7 +40,14 @@ export type CandidateId = Brand<string, "CandidateId">;
 /** `${network}:${txHash}:${address}` */
 export type TradeId = Brand<string, "TradeId">;
 
-export type SourceId = "geckoterminal" | "blockscout";
+export type SourceId =
+  | "geckoterminal"
+  | "blockscout"
+  | "etherscan"
+  | "routescan"
+  | "solana"
+  | "helius"
+  | "rpc";
 
 /** A wallet worth screening, found by the discovery stage. */
 export interface Candidate {

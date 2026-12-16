@@ -112,7 +112,12 @@ export function renderWalletLog(
 ): string {
   const generatedAtSec = meta.generatedAtSec ?? Math.floor(Date.now() / 1000);
   const source = meta.source ?? DEFAULT_SOURCE;
-  const trades = store.listTrades(network, wallet);
+  const trades = store.listTradesInWindow(
+    network,
+    wallet,
+    meta.sinceSec,
+    meta.untilSec,
+  );
   const verdict = store.getVerdict(candidateId(network, wallet));
 
   const legCount = trades.reduce((sum, trade) => sum + trade.legs.length, 0);
@@ -182,7 +187,12 @@ export function writeWalletLog(
   mkdirSync(dirname(outPath), { recursive: true });
   writeFileSync(outPath, content, "utf8");
   const lines = content.split("\n").filter((line) => line !== "").length;
-  const events = store.listTrades(network, wallet).length;
+  const events = store.listTradesInWindow(
+    network,
+    wallet,
+    meta.sinceSec,
+    meta.untilSec,
+  ).length;
   return { path: outPath, lines, events };
 }
 

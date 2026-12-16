@@ -186,17 +186,10 @@ function buildUrl(base: string, cursor: string | null): string {
  * Blockscout is a broken server), so the page comes back null and the
  * caller moves on without crashing.
  */
-async function fetchBlockscoutPage(url: string): Promise<BlockscoutPage | null> {
-  try {
-    return await fetchJson<BlockscoutPage>(url, {
-      minIntervalMs: BLOCKSCOUT_MIN_INTERVAL_MS,
-    });
-  } catch (error) {
-    if (error instanceof HttpError && error.status >= 500) {
-      return null;
-    }
-    throw error;
-  }
+async function fetchBlockscoutPage(url: string): Promise<BlockscoutPage> {
+  return fetchJson<BlockscoutPage>(url, {
+    minIntervalMs: BLOCKSCOUT_MIN_INTERVAL_MS,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -302,7 +295,6 @@ export class Blockscout implements WalletFlowSource, WalletTxSource {
       cursor,
     );
     const body = await fetchBlockscoutPage(url);
-    if (body == null) return { items: [], next: null };
     const items: FlowTick[] = [];
     for (const item of body.items ?? []) {
       const tick = parseBlockscoutTransfer(item, network, wallet);
@@ -319,7 +311,6 @@ export class Blockscout implements WalletFlowSource, WalletTxSource {
   ): Promise<Page<TxTick>> {
     const url = buildUrl(`${blockscoutBase(network)}/addresses/${wallet}/transactions`, cursor);
     const body = await fetchBlockscoutPage(url);
-    if (body == null) return { items: [], next: null };
     const items: TxTick[] = [];
     for (const item of body.items ?? []) {
       const tick = parseBlockscoutTransaction(item, network, wallet);

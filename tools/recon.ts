@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { isNetwork, NETWORKS, type Network } from "../src/chains";
 import { candidateId, parseAddress } from "../src/domain/ids";
 import type { Address } from "../src/domain/types";
-import { discoverTiers } from "../src/recon/discover";
+import { discoverTiers, persistDiscoveredTrades } from "../src/recon/discover";
 import {
   fetchWalletWindow,
   type DeepHistoryOptions,
@@ -21,6 +21,7 @@ import {
   type ChainSummaryRow,
 } from "../src/recon/log";
 import { ChainHistory } from "../src/sources/chain-history";
+import { GeckoTerminalPrice } from "../src/sources/price";
 import { ClassifyStage } from "../src/stages/classify";
 import { Store } from "../src/store/store";
 
@@ -29,14 +30,16 @@ class CliError extends Error {}
 const USAGE = `Usage: bun run tools/recon.ts <command> [flags]
 
 Commands:
-  discover --network <net> --max-pools <n> --out <dir>
+  discover --network <net> --max-pools <n> --out <dir> [--db <path>]
            [--targets 10,100,1000,2000] [--min-interval-ms <n>]
   history  --network <net> --addresses-file <path> --db <path> --out <dir>
            [--since-days 730] [--max-flow-pages 20] [--max-tx-pages 20]
-           [--max-records <n>] [--limit <n>]
+           [--max-records <n>] [--limit <n>] [--offset <n>]
+           [--max-seconds <n>] [--concurrency <n>] [--price-budget 12]
+           [--force]
   classify --network <net> --addresses-file <path> --db <path> [--limit <n>]
   log      --network <net> --addresses-file <path> --db <path> --out <dir>
-           [--since-days 730] [--tier <n>] [--limit <n>]
+           [--since-days 730] [--tier <n>] [--limit <n>] [--offset <n>]
 
 Common:
   --help   Print this usage and exit 0.
@@ -70,6 +73,10 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
         name = token.slice(2);
         const next = argv[i + 1];
         if (next === undefined || next.startsWith("--")) {
+          if (name === "force") {
+            flags[name] = "true";
+            continue;
+          }
           throw new CliError(`missing value for --${name}`);
         }
         value = next;
@@ -93,19 +100,25 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
  * Read wallet addresses: one per line, trimmed, blank and `#` lines skipped,
  * optional limit takes the first N valid lines; order preserved.
  */
-export function readAddressesFile(path: string, limit?: number): string[] {
+export function readAddressesFile(
+  path: string,
+  limit?: number,
+  offset = 0,
+): string[] {
   if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0)) {
     throw new CliError("limit must be a non-negative integer");
   }
+  if (!Number.isSafeInteger(offset) || offset < 0) {
+    throw new CliError("offset must be a non-negative integer");
+  }
   const content = readFileSync(path, "utf8");
-  const addresses: string[] = [];
+  const all: string[] = [];
   for (const raw of content.split(/\r?\n/)) {
     const line = raw.trim();
     if (line === "" || line.startsWith("#")) continue;
-    if (limit !== undefined && addresses.length >= limit) break;
-    addresses.push(line);
+    all.push(line);
   }
-  return addresses;
+  return all.slice(offset, limit === undefined ? undefined : offset + limit);
 }
 
 function assertKnownFlags(flags: Record<string, string>, allowed: string[]): void {
@@ -233,7 +246,24 @@ async function runDiscover(network: Network, flags: Record<string, string>): Pro
   }
   const minIntervalMs = numberFlag(flags, "min-interval-ms", { min: 0 });
 
-  const report = await discoverTiers({ network, targets, maxPools, minIntervalMs });
+  const dbPath = flags.db;
+  const store = dbPath ? Store.open(dbPath) : null;
+  let report;
+  try {
+    report = await discoverTiers({
+      network,
+      targets,
+      maxPools,
+      minIntervalMs,
+      onTrades: store
+        ? (trades, context) => {
+            persistDiscoveredTrades(store, context.network, context.pool, trades);
+          }
+        : undefined,
+    });
+  } finally {
+    store?.close();
+  }
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "discovery.json"), `${JSON.stringify(report, null, 2)}\n`, "utf8");
 
@@ -256,6 +286,33 @@ async function runDiscover(network: Network, flags: Record<string, string>): Pro
   });
 }
 
+function loadCoverageMap(path: string): Map<string, WalletCoverage> {
+  const map = new Map<string, WalletCoverage>();
+  let content = "";
+  try {
+    content = readFileSync(path, "utf8");
+  } catch {
+    return map;
+  }
+  for (const line of content.split(/\r?\n/)) {
+    if (line.trim() === "") continue;
+    try {
+      const coverage = JSON.parse(line) as WalletCoverage;
+      if (coverage && typeof coverage.wallet === "string") {
+        map.set(`${coverage.network}:${coverage.wallet}`, coverage);
+      }
+    } catch {
+      // Ignore a corrupt line; the next run rewrites canonical coverage.
+    }
+  }
+  return map;
+}
+
+function writeCoverageMap(path: string, map: Map<string, WalletCoverage>): void {
+  const lines = [...map.values()].map((coverage) => JSON.stringify(coverage));
+  writeFileSync(path, lines.length > 0 ? `${lines.join("\n")}\n` : "", "utf8");
+}
+
 async function runHistory(network: Network, flags: Record<string, string>): Promise<void> {
   const addressesFile = requiredFlag(flags, "addresses-file");
   const dbPath = requiredFlag(flags, "db");
@@ -265,38 +322,93 @@ async function runHistory(network: Network, flags: Record<string, string>): Prom
   const maxTxPages = intFlag(flags, "max-tx-pages", { fallback: 20, min: 0 });
   const maxRecords = optionalIntFlag(flags, "max-records", 0);
   const limit = optionalIntFlag(flags, "limit", 0);
-  const addresses = readAddressesFile(addressesFile, limit);
+  const offset = optionalIntFlag(flags, "offset", 0) ?? 0;
+  const maxSeconds = optionalIntFlag(flags, "max-seconds", 1);
+  const concurrency = Math.max(1, optionalIntFlag(flags, "concurrency", 1) ?? 1);
+  const priceBudget = optionalIntFlag(flags, "price-budget", 0) ?? 12;
+  const force = flags.force === "true" || flags.force === "1";
+  const rawAddresses = readAddressesFile(addressesFile, limit, offset);
+  const addresses: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of rawAddresses) {
+    if (seen.has(raw)) continue;
+    seen.add(raw);
+    addresses.push(raw);
+  }
 
   const untilSec = Math.floor(Date.now() / 1000);
   const sinceSec = untilSec - sinceDays * 86400;
 
   const coverageDir = join(out, "history");
   const coveragePath = join(coverageDir, "coverage.jsonl");
+  const attemptsPath = join(coverageDir, "coverage.attempts.jsonl");
   mkdirSync(coverageDir, { recursive: true });
-  appendFileSync(coveragePath, "", "utf8");
+  const coverageByWallet = loadCoverageMap(coveragePath);
+  appendFileSync(attemptsPath, "", "utf8");
 
   let storedFlows = 0;
   let storedTxs = 0;
   let errors = 0;
+  let nextIndex = 0;
 
   const store = Store.open(dbPath);
   try {
     const history = new ChainHistory(store);
-    for (const rawAddress of addresses) {
-      let coverage: WalletCoverage;
-      try {
-        const wallet = parseAddress(rawAddress, network);
-        const options: DeepHistoryOptions = { sinceSec, untilSec, maxFlowPages, maxTxPages };
-        if (maxRecords !== undefined) options.maxRecords = maxRecords;
-        coverage = await fetchWalletWindow(store, history, network, wallet, options);
-      } catch (error) {
-        coverage = failureCoverage(network, rawAddress, sinceSec, untilSec, error);
+    const prices = new GeckoTerminalPrice({ budget: priceBudget });
+    const worker = async (): Promise<void> => {
+      while (true) {
+        const index = nextIndex++;
+        if (index >= addresses.length) return;
+        const rawAddress = addresses[index]!;
+        let wallet: Address;
+        try {
+          wallet = parseAddress(rawAddress, network);
+        } catch (error) {
+          const coverage = failureCoverage(network, rawAddress, sinceSec, untilSec, error);
+          coverageByWallet.set(`${network}:${rawAddress}`, coverage);
+          appendFileSync(attemptsPath, `${JSON.stringify(coverage)}\n`, "utf8");
+          errors += coverage.errors.length;
+          continue;
+        }
+        const key = `${network}:${wallet}`;
+        const prior = coverageByWallet.get(key);
+        // Old coverage rows have no source marker (some were false
+        // positives), so only skip rows produced by the fixed pipeline.
+        if (
+          !force &&
+          prior &&
+          prior.source !== undefined &&
+          prior.reachedSince &&
+          !prior.truncated &&
+          prior.errors.length === 0
+        ) {
+          continue;
+        }
+        let coverage: WalletCoverage;
+        try {
+          const options: DeepHistoryOptions = {
+            sinceSec,
+            untilSec,
+            maxFlowPages,
+            maxTxPages,
+            prices,
+          };
+          if (maxRecords !== undefined) options.maxRecords = maxRecords;
+          if (maxSeconds !== undefined) options.maxSeconds = maxSeconds;
+          coverage = await fetchWalletWindow(store, history, network, wallet, options);
+        } catch (error) {
+          coverage = failureCoverage(network, wallet, sinceSec, untilSec, error);
+        }
+        coverageByWallet.set(key, coverage);
+        appendFileSync(attemptsPath, `${JSON.stringify(coverage)}\n`, "utf8");
+        storedFlows += coverage.flowsStored;
+        storedTxs += coverage.txsStored;
+        errors += coverage.errors.length;
       }
-      appendFileSync(coveragePath, `${JSON.stringify(coverage)}\n`, "utf8");
-      storedFlows += coverage.flowsStored;
-      storedTxs += coverage.txsStored;
-      errors += coverage.errors.length;
-    }
+    };
+    const width = Math.max(1, Math.min(concurrency, addresses.length));
+    await Promise.all(Array.from({ length: width }, () => worker()));
+    writeCoverageMap(coveragePath, coverageByWallet);
   } finally {
     store.close();
   }
@@ -356,7 +468,8 @@ function runLog(network: Network, flags: Record<string, string>): void {
   const sinceDays = intFlag(flags, "since-days", { fallback: 730, min: 0 });
   const tier = optionalIntFlag(flags, "tier", 0);
   const limit = optionalIntFlag(flags, "limit", 0);
-  const addresses = readAddressesFile(addressesFile, limit);
+  const offset = optionalIntFlag(flags, "offset", 0) ?? 0;
+  const addresses = readAddressesFile(addressesFile, limit, offset);
 
   const nowSec = Math.floor(Date.now() / 1000);
   const untilSec = nowSec;
@@ -382,30 +495,32 @@ function runLog(network: Network, flags: Record<string, string>): void {
         // Classification is best effort for log rendering; keep going.
       }
 
-      const trades = store.listTrades(network, wallet);
+      const trades = store.listTradesInWindow(network, wallet, sinceSec, untilSec);
       const events = trades.length;
       const oldestTs = events > 0 ? trades[0]!.blockTimestamp : null;
       const newestTs = events > 0 ? trades[events - 1]!.blockTimestamp : null;
       const verdict = store.getVerdict(candidateId(network, wallet));
       const logFile = `logs/${network}__${wallet}.log`;
 
-      writeWalletLog(
-        store,
-        network,
-        wallet,
-        { sinceSec, untilSec, generatedAtSec: nowSec },
-        join(out, logFile),
-      );
+      if (events > 0) {
+        writeWalletLog(
+          store,
+          network,
+          wallet,
+          { sinceSec, untilSec, generatedAtSec: nowSec },
+          join(out, logFile),
+        );
+      }
 
       rows.push({
         wallet,
-        rank: index + 1,
+        rank: offset + index + 1,
         events,
         oldestTs,
         newestTs,
         classification: verdict?.classification,
         confidence: verdict?.confidence,
-        logFile,
+        logFile: events > 0 ? logFile : undefined,
       });
       totalEvents += events;
     });
@@ -451,6 +566,7 @@ export async function main(argv: string[]): Promise<number> {
           "network",
           "max-pools",
           "out",
+          "db",
           "targets",
           "min-interval-ms",
         ]);
@@ -469,6 +585,11 @@ export async function main(argv: string[]): Promise<number> {
           "max-tx-pages",
           "max-records",
           "limit",
+          "offset",
+          "max-seconds",
+          "concurrency",
+          "price-budget",
+          "force",
         ]);
         const network = requireNetwork(flags);
         await runHistory(network, flags);
@@ -489,6 +610,7 @@ export async function main(argv: string[]): Promise<number> {
           "since-days",
           "tier",
           "limit",
+          "offset",
         ]);
         const network = requireNetwork(flags);
         runLog(network, flags);

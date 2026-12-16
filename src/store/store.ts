@@ -363,6 +363,18 @@ export class Store {
       .run(network, wallet, txHash, pool);
   }
 
+  /** Visible trades whose timestamp is inside [sinceSec, untilSec]. */
+  listTradesInWindow(
+    network: Network,
+    wallet: Address,
+    sinceSec: number,
+    untilSec: number,
+  ): TradeRecord[] {
+    return this.listTrades(network, wallet).filter(
+      (trade) => trade.blockTimestamp >= sinceSec && trade.blockTimestamp <= untilSec,
+    );
+  }
+
   listTrades(network: Network, wallet: Address): TradeRecord[] {
     const rows = this.db
       .query<TransactionRow, [Network, string]>(

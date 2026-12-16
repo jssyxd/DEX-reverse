@@ -299,7 +299,11 @@ export class RpcWalletFlows implements WalletFlowSource {
     if (!rpcUrl) throw new Error(`no public RPC wired for network: ${network}`);
 
     const tokenList = await this.tokens(network, wallet);
-    if (tokenList.length === 0) return { items: [], next: null };
+    if (tokenList.length === 0) {
+      throw new Error(
+        `public RPC history needs a token list; none stored for ${network} ${wallet}`,
+      );
+    }
 
     const windowBlocks = this.options.windowBlocks ?? DEFAULT_WINDOW_BLOCKS;
 
@@ -323,8 +327,9 @@ export class RpcWalletFlows implements WalletFlowSource {
         }
         if (isNoAddressError(error)) {
           // No contract filter satisfied: the chain cannot answer for this
-          // wallet at all.
-          return { items: [], next: null };
+          // wallet at all. Surface it instead of looking like exhaustion.
+          const message = error instanceof Error ? error.message : String(error);
+          throw new Error(`public RPC refused the address filter: ${message}`);
         }
         throw error;
       }
@@ -332,6 +337,12 @@ export class RpcWalletFlows implements WalletFlowSource {
         const tick = parseRpcTransferLog(log, network, wallet, token);
         if (tick) ticks.push(tick);
       }
+    }
+
+    if (archiveReached) {
+      throw new Error(
+        `public RPC archive limit reached for ${network} ${wallet}; history window is incomplete`,
+      );
     }
 
     await this.fillTimestamps(rpcUrl, ticks);
@@ -343,8 +354,7 @@ export class RpcWalletFlows implements WalletFlowSource {
         (a.txHash < b.txHash ? 1 : a.txHash > b.txHash ? -1 : 0),
     );
 
-    const next =
-      archiveReached || fromBlock <= 0 ? null : serializeCursor(fromBlock - 1);
+    const next = fromBlock <= 0 ? null : serializeCursor(fromBlock - 1);
 
     return { items: ticks, next };
   }

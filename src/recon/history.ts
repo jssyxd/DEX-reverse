@@ -8,8 +8,9 @@
  */
 import type { Store } from "../store/store";
 import type { ChainHistory } from "../sources/chain-history";
-import type { Page } from "../sources/ports";
-import type { Address, Network } from "../domain/types";
+import type { Page, TokenPriceSource } from "../sources/ports";
+import type { Address, Network, SourceId } from "../domain/types";
+import { nativeTokenAddress } from "../domain/ids";
 
 export interface DeepHistoryOptions {
   /** Inclusive lower bound, unix seconds. */
@@ -24,6 +25,10 @@ export interface DeepHistoryOptions {
   maxRecords?: number;
   /** Per-page retries on thrown error, default 1 (so 2 attempts). */
   retry?: number;
+  /** Per-wallet wall-clock budget in seconds; unset means no deadline. */
+  maxSeconds?: number;
+  /** Optional token price source for flows whose USD value is missing. */
+  prices?: TokenPriceSource;
 }
 
 export interface WalletCoverage {
@@ -36,15 +41,17 @@ export interface WalletCoverage {
   flowsStored: number;
   txsStored: number;
   legsStored: number;
-  /** In-window trades rendered by `Store.listTrades` (value-moving rows). */
+  /** In-window trades rendered by `Store.listTradesInWindow`. */
   visibleTrades: number;
   oldestTs: number | null;
   newestTs: number | null;
-  /** True when both streams saw an item older than sinceSec or were exhausted. */
+  /** True only when both streams proved exhaustion or crossed sinceSec. */
   reachedSince: boolean;
-  /** Stopped at a page/record cap before reaching since. */
+  /** Stopped at a cap, error, or deadline before reaching since. */
   truncated: boolean;
   errors: string[];
+  /** Provider that answered this wallet, when known. */
+  source?: string;
 }
 
 async function fetchWithRetry<T>(
@@ -76,6 +83,11 @@ export async function fetchWalletWindow(
   const maxTxPages = options.maxTxPages ?? 20;
   const maxRecords = options.maxRecords ?? Infinity;
   const retry = Math.max(0, options.retry ?? 1);
+  const deadlineAt =
+    options.maxSeconds !== undefined && options.maxSeconds > 0
+      ? Date.now() + options.maxSeconds * 1000
+      : null;
+  const defaultSource: SourceId = network === "solana" ? "solana" : "blockscout";
 
   let flowPages = 0;
   let txPages = 0;
@@ -85,6 +97,9 @@ export async function fetchWalletWindow(
   let oldestTs: number | null = null;
   let newestTs: number | null = null;
   const errors: string[] = [];
+  let flowSource: string | undefined;
+  let txSource: string | undefined;
+  let deadlineHit = false;
 
   const noteTs = (ts: number): void => {
     if (oldestTs === null || ts < oldestTs) oldestTs = ts;
@@ -103,6 +118,10 @@ export async function fetchWalletWindow(
       flowCapHit = true;
       break;
     }
+    if (deadlineAt !== null && Date.now() >= deadlineAt) {
+      deadlineHit = true;
+      break;
+    }
     const page = await fetchWithRetry(retry, errors, () =>
       history.walletFlows(network, wallet, flowCursor),
     );
@@ -111,6 +130,7 @@ export async function fetchWalletWindow(
       break;
     }
     flowPages += 1;
+    if (page.provider) flowSource = page.provider;
 
     for (const flow of page.items) {
       if (flow.blockTimestamp < sinceSec) {
@@ -118,13 +138,32 @@ export async function fetchWalletWindow(
         continue;
       }
       if (flow.blockTimestamp > untilSec) continue;
+      let decimals = flow.decimals;
+      let usdValue = flow.usdValue;
+      if (usdValue === null) {
+        const priceToken = flow.token ?? nativeTokenAddress(network);
+        let usdRate: number | null = null;
+        let infoDecimals: number | null = null;
+        if (store.hasTokenPrice(network, priceToken)) {
+          usdRate = store.getTokenPrice(network, priceToken);
+        } else if (options.prices) {
+          const info = await options.prices.tokenInfo(network, priceToken);
+          usdRate = info.usdRate;
+          infoDecimals = info.decimals;
+          store.setTokenPrice(network, priceToken, usdRate);
+        }
+        if (infoDecimals !== null && infoDecimals > 0) decimals = infoDecimals;
+        if (usdRate !== null && decimals > 0 && flow.amountBaseUnits > 0n) {
+          usdValue = (Number(flow.amountBaseUnits) / 10 ** decimals) * usdRate;
+        }
+      }
       store.upsertTrade({
         network,
         wallet,
         txHash: flow.txHash,
         blockNumber: flow.blockNumber,
         blockTimestamp: flow.blockTimestamp,
-        source: "blockscout",
+        source: (flowSource ?? defaultSource) as SourceId,
       });
       store.upsertLeg({
         network,
@@ -133,9 +172,9 @@ export async function fetchWalletWindow(
         direction: flow.direction,
         token: flow.token,
         symbol: flow.symbol,
-        decimals: flow.decimals,
+        decimals,
         amountBaseUnits: flow.amountBaseUnits,
-        usdValue: flow.usdValue,
+        usdValue,
       });
       flowsStored += 1;
       legsStored += 1;
@@ -144,7 +183,7 @@ export async function fetchWalletWindow(
 
     flowCursor = page.next;
     store.setCursor(flowScope, flowCursor);
-    if (page.next === null || page.items.length === 0) flowReached = true;
+    if (page.next === null) flowReached = true;
     if (flowReached) break;
   }
   const flowPageCap = flowPages >= maxFlowPages && !flowReached && !flowError && !flowCapHit;
@@ -161,6 +200,10 @@ export async function fetchWalletWindow(
       txCapHit = true;
       break;
     }
+    if (deadlineAt !== null && Date.now() >= deadlineAt) {
+      deadlineHit = true;
+      break;
+    }
     const page = await fetchWithRetry(retry, errors, () =>
       history.walletTransactions(network, wallet, txCursor),
     );
@@ -169,6 +212,7 @@ export async function fetchWalletWindow(
       break;
     }
     txPages += 1;
+    if (page.provider) txSource = page.provider;
 
     for (const tx of page.items) {
       if (tx.blockTimestamp < sinceSec) {
@@ -189,7 +233,7 @@ export async function fetchWalletWindow(
         gasPrice: tx.gasPrice,
         feeUsd: tx.feeUsd,
         feeNative: tx.feeNative,
-        source: "blockscout",
+        source: (txSource ?? defaultSource) as SourceId,
       });
       txsStored += 1;
       noteTs(tx.blockTimestamp);
@@ -197,18 +241,27 @@ export async function fetchWalletWindow(
 
     txCursor = page.next;
     store.setCursor(txScope, txCursor);
-    if (page.next === null || page.items.length === 0) txReached = true;
+    if (page.next === null) txReached = true;
     if (txReached) break;
   }
   const txPageCap = txPages >= maxTxPages && !txReached && !txError && !txCapHit;
 
   const reachedSince = flowReached && txReached;
-  const truncated = !reachedSince && (flowPageCap || txPageCap || flowCapHit || txCapHit);
-  const visibleTrades = store
-    .listTrades(network, wallet)
-    .filter(
-      (trade) => trade.blockTimestamp >= sinceSec && trade.blockTimestamp <= untilSec,
-    ).length;
+  const truncated =
+    !reachedSince &&
+    (flowPageCap ||
+      txPageCap ||
+      flowCapHit ||
+      txCapHit ||
+      flowError ||
+      txError ||
+      deadlineHit);
+  const visibleTrades = store.listTradesInWindow(
+    network,
+    wallet,
+    sinceSec,
+    untilSec,
+  ).length;
 
   return {
     network,
@@ -226,5 +279,6 @@ export async function fetchWalletWindow(
     reachedSince,
     truncated,
     errors,
+    source: flowSource ?? txSource ?? defaultSource,
   };
 }

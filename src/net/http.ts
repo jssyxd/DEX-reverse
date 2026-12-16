@@ -164,6 +164,7 @@ export async function fetchJson<T>(url: string, options: FetchOptions = {}): Pro
       // A status below 429 is a refusal, not a condition to wait out.
       if (error instanceof HttpError && error.status < 429) throw error;
       if (attempt === attempts - 1) {
+        if (error instanceof HttpError) throw error;
         throw new Error(
           `GET ${url} failed after ${attempts} attempts: ${(error as Error).message}`,
         );

@@ -11,13 +11,15 @@
 import { parseTxHash, parseTokenAddress } from "../domain/ids";
 import type { Address, Network, TokenAddress, TxHash } from "../domain/types";
 import type { FlowTick, Page, TxTick, WalletFlowSource, WalletTxSource } from "./ports";
-import { SOLANA_RPC_URL } from "../chains";
+import { SOLANA_RPC_URL, SOLANA_RPC_URLS } from "../chains";
 
 /** How many signatures to ask for per page. */
-export const SOLANA_PAGE_SIZE = 100;
+export const SOLANA_PAGE_SIZE = 1000;
 
 export interface SolanaHistoryOptions {
   rpcUrl?: string;
+  /** Endpoint rotation list; defaults to the keyless mirrors. */
+  rpcUrls?: string[];
   pageSize?: number;
   /** Transport override, for tests that must not hit the network. */
   call?: (method: string, params: unknown[]) => Promise<unknown>;
@@ -68,26 +70,47 @@ interface ParsedTransaction {
  * with a pause before it fails, and calls are spaced so a burst of
  * `getTransaction` walks does not provoke a drop.
  */
-export function defaultRpcCall(rpcUrl: string) {
+export function defaultRpcCall(rpcUrl: string | string[]) {
+  const urls = Array.isArray(rpcUrl) ? rpcUrl : [rpcUrl];
   let last = 0;
   const minIntervalMs = 60;
 
   return async (method: string, params: unknown[]): Promise<unknown> => {
+    let lastError: Error | null = null;
     for (let attempt = 0; ; attempt++) {
+      const url = urls[attempt % urls.length]!;
       const now = Date.now();
       const wait = last + minIntervalMs - now;
       if (wait > 0) await sleep(wait);
       last = Date.now();
       try {
-        const response = await fetch(rpcUrl, {
+        const response = await fetch(url, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+          signal: AbortSignal.timeout(30_000),
         });
-        return (await response.json()) as unknown;
+        const text = await response.text();
+        if (!response.ok) {
+          throw new Error(
+            `Solana RPC HTTP ${response.status} from ${new URL(url).host}: ${text.slice(0, 160)}`,
+          );
+        }
+        const body = JSON.parse(text) as { error?: { message?: string; code?: number } };
+        if (
+          body.error &&
+          (body.error.code === 429 ||
+            /rate|limit|too many|overload/i.test(body.error.message ?? ""))
+        ) {
+          throw new Error(
+            `Solana RPC rate limited from ${new URL(url).host}: ${body.error.message ?? body.error.code}`,
+          );
+        }
+        return body as unknown;
       } catch (error) {
-        if (attempt >= 3) throw error;
-        await sleep(500 * 2 ** attempt);
+        lastError = error instanceof Error ? error : new Error(String(error));
+        if (attempt >= Math.max(3, urls.length * 2)) throw lastError;
+        await sleep(400 * 2 ** Math.min(attempt, 4));
       }
     }
   };
@@ -350,18 +373,24 @@ function nativeSolMovement(
  * per signature.
  */
 export class SolanaHistory implements WalletFlowSource, WalletTxSource {
-  private readonly rpcUrl: string;
   private readonly pageSize: number;
   private readonly concurrency: number;
   private readonly call: (method: string, params: unknown[]) => Promise<unknown>;
-  /** Signature to parsed transaction, so the second stream reuse the first. */
+  /** `${wallet}:${signature}` to parsed transaction, shared across streams. */
   private readonly memo = new Map<string, ParsedTransaction>();
+  /** `${wallet}:${cursor}` to signature page, shared across streams. */
+  private readonly signaturePages = new Map<
+    string,
+    { entries: SignatureEntry[]; next: string | null }
+  >();
 
   constructor(options: SolanaHistoryOptions = {}) {
-    this.rpcUrl = options.rpcUrl ?? SOLANA_RPC_URL;
+    const rpcUrls = options.rpcUrl
+      ? [options.rpcUrl]
+      : (options.rpcUrls ?? [SOLANA_RPC_URL, ...SOLANA_RPC_URLS.slice(1)]);
     this.pageSize = options.pageSize ?? SOLANA_PAGE_SIZE;
     this.concurrency = options.concurrency ?? 5;
-    this.call = options.call ?? defaultRpcCall(this.rpcUrl);
+    this.call = options.call ?? defaultRpcCall(rpcUrls);
   }
 
   async walletFlows(
@@ -382,7 +411,7 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
       const native = nativeSolMovement(parsed, network, wallet);
       if (native) flows.push(native);
     }
-    return { items: flows, next: signatures.next };
+    return { items: flows, next: signatures.next, provider: "solana" };
   }
 
   async walletTransactions(
@@ -414,7 +443,7 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
         feeNative: parsed.fee,
       });
     }
-    return { items: ticks, next: signatures.next };
+    return { items: ticks, next: signatures.next, provider: "solana" };
   }
 
   /** Walk one page of the signature list, newest first. */
@@ -422,12 +451,20 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
     wallet: Address,
     cursor: string | null,
   ): Promise<{ entries: SignatureEntry[]; next: string | null }> {
+    const cacheKey = `${wallet}:${cursor ?? ""}`;
+    const cached = this.signaturePages.get(cacheKey);
+    if (cached) return cached;
     const body = (await this.call("getSignaturesForAddress", [
       wallet,
       { limit: this.pageSize, ...(cursor === null ? {} : { before: parseCursor(cursor) }) },
-    ])) as { result?: unknown; error?: unknown };
+    ])) as { result?: unknown; error?: { code?: number; message?: string } };
 
-    if (body.error || !Array.isArray(body.result)) return { entries: [], next: null };
+    if (body.error || !Array.isArray(body.result)) {
+      const detail = body.error
+        ? `${body.error.code ?? "?"} ${body.error.message ?? JSON.stringify(body.error)}`
+        : "result is not an array";
+      throw new Error(`Solana getSignaturesForAddress failed for ${wallet}: ${detail}`);
+    }
     const entries = body.result
       .map(parseSignatureEntry)
       .filter((entry): entry is SignatureEntry => entry !== null);
@@ -442,23 +479,35 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
       ? entries[entries.length - 1]?.signature ?? null
       : null;
 
-    return { entries: live, next };
+    const page = { entries: live, next };
+    if (this.signaturePages.size > 20_000) this.signaturePages.clear();
+    this.signaturePages.set(cacheKey, page);
+    return page;
   }
 
-  /** Fetch and parse one transaction, memoized by signature. */
+  /** Fetch and parse one transaction, memoized by wallet and signature. */
   private async transaction(
     network: Network,
     wallet: Address,
     entry: SignatureEntry,
   ): Promise<ParsedTransaction | null> {
-    const cached = this.memo.get(entry.signature);
+    const key = `${wallet}:${entry.signature}`;
+    const cached = this.memo.get(key);
     if (cached) return cached;
     const body = (await this.call("getTransaction", [
       entry.signature,
       { encoding: "jsonParsed", maxSupportedTransactionVersion: 1 },
-    ])) as { result?: unknown };
+    ])) as { result?: unknown; error?: { code?: number; message?: string } };
+    if (body.error) {
+      throw new Error(
+        `Solana getTransaction failed for ${entry.signature}: ${body.error.code ?? "?"} ${body.error.message ?? ""}`,
+      );
+    }
     const parsed = parseTransactionBalances(body, wallet, entry.signature);
-    if (parsed) this.memo.set(entry.signature, parsed);
+    if (parsed) {
+      if (this.memo.size > 50_000) this.memo.clear();
+      this.memo.set(key, parsed);
+    }
     return parsed;
   }
 }

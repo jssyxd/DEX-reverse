@@ -48,6 +48,8 @@ describe("readAddressesFile", () => {
     expect(readAddressesFile(path)).toEqual(["0xaaaa", "0xbbbb", "0xaaaa", "0xcccc"]);
     expect(readAddressesFile(path, 2)).toEqual(["0xaaaa", "0xbbbb"]);
     expect(readAddressesFile(path, 0)).toEqual([]);
+    expect(readAddressesFile(path, 2, 1)).toEqual(["0xbbbb", "0xaaaa"]);
+    expect(readAddressesFile(path, undefined, 2)).toEqual(["0xaaaa", "0xcccc"]);
   });
 });
 
@@ -65,7 +67,7 @@ describe("recon CLI log command", () => {
       wallet: WALLET,
       txHash,
       blockNumber: 100,
-      blockTimestamp: 1_700_000_000,
+      blockTimestamp: Math.floor(Date.now() / 1000) - 86_400,
       source: "blockscout",
       method: "swap",
       side: "buy",

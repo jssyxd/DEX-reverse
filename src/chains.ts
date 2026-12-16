@@ -40,11 +40,7 @@ export function isNetwork(value: string): value is Network {
  */
 export const BLOCKSCOUT_HOSTS: Partial<Record<Network, string>> = {
   eth: "https://eth.blockscout.com",
-  base: "https://base.blockscout.com",
-  polygon_pos: "https://polygon.blockscout.com",
-  arbitrum: "https://arbitrum.blockscout.com",
   optimism: "https://explorer.optimism.io",
-  avax: "https://avax.blockscout.com",
   zksync: "https://zksync.blockscout.com",
   scroll: "https://scrollscan.com",
   celo: "https://celo.blockscout.com",
@@ -73,6 +69,13 @@ export const PUBLIC_RPC_URLS: Partial<Record<Network, string>> = {
 
 /** The public RPC that serves Solana history keylessly. */
 export const SOLANA_RPC_URL = "https://api.mainnet-beta.solana.com";
+
+/** Keyless Solana RPC mirrors tried in order; best-effort only. */
+export const SOLANA_RPC_URLS = [
+  SOLANA_RPC_URL,
+  "https://solana-rpc.publicnode.com",
+  "https://api.zan.top/solana-mainnet",
+];
 
 /**
  * The chains whose history the public RPC can serve.

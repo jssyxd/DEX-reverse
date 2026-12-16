@@ -82,11 +82,26 @@ export interface TxTick {
   feeNative: bigint | null;
 }
 
+/** A source failure that must never be mistaken for an exhausted page. */
+export class SourceError extends Error {
+  constructor(
+    readonly provider: string,
+    message: string,
+    readonly retryable = true,
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = "SourceError";
+  }
+}
+
 /** One page of results plus the cursor that continues it. */
 export interface Page<T> {
   items: T[];
   /** Null when the source has no more pages. */
   next: string | null;
+  /** Which provider answered this page, when the caller needs provenance. */
+  provider?: string;
 }
 
 /** The price and the unit of one token. */

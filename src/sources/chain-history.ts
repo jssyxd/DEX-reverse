@@ -1,10 +1,11 @@
 /**
  * The history source for a chain, whichever source can serve it.
  *
- * A chain is read from its explorer when the explorer answers, and from the
- * chain's public RPC when it does not. Solana has no explorer and is read
- * from its own public RPC, which speaks a different protocol than the EVM
- * chains and so has its own adapter.
+ * EVM chains try the keyless Etherscan MCP first, then Blockscout where a
+ * host exists, then the public-RPC flow source. A provider failure is
+ * recorded and the next provider is tried; if every provider fails the
+ * combined error is thrown so callers never mistake failure for exhaustion.
+ * Solana has its own adapter.
  */
 import type { Store } from "../store/store";
 import type { Address, Network, TokenAddress } from "../domain/types";
@@ -18,6 +19,9 @@ import type {
 import { Blockscout } from "./blockscout";
 import { RpcWalletFlows } from "./rpc";
 import { SolanaHistory } from "./solana";
+import { EtherscanMcp } from "./etherscan-mcp";
+import { EtherscanV2 } from "./etherscan-v2";
+import { Routescan } from "./routescan";
 import { BLOCKSCOUT_HOSTS, RPC_HISTORY_NETWORKS } from "../chains";
 
 /** The tokens a wallet has been seen moving, which the RPC filter needs. */
@@ -29,22 +33,58 @@ function tokensFromStore(store: Store) {
 export interface ChainHistoryOptions {
   /** Override the explorer, for a test. */
   explorer?: WalletFlowSource & WalletTxSource;
+  /** Override the keyless Etherscan MCP source, for a test. */
+  etherscan?: WalletFlowSource & WalletTxSource;
+  /** Override the keyless Routescan source, for a test. */
+  routescan?: WalletFlowSource & WalletTxSource;
   /** Override the RPC path, for a test. */
   rpc?: WalletFlowSource;
   /** Override the Solana path, for a test. */
   solana?: WalletFlowSource & WalletTxSource;
 }
 
-/**
- * Reads a wallet's history on any chain.
- *
- * The explorer is tried first. When it cannot answer, the chain's public RPC
- * serves the token movements, and the transactions come from the explorer
- * when it can answer them, or not at all. Solana has no explorer; its own
- * adapter serves both streams.
- */
+type Stream = "flows" | "txs";
+type ProviderId = "etherscan" | "blockscout" | "routescan" | "rpc";
+
+const CURSOR_PREFIX: Record<ProviderId, string> = {
+  etherscan: "et1|",
+  blockscout: "bs1|",
+  routescan: "rs1|",
+  rpc: "rpc1|",
+};
+
+function encodeCursor(provider: string, cursor: string | null): string | null {
+  if (cursor === null) return null;
+  const prefix = CURSOR_PREFIX[provider as ProviderId];
+  return prefix ? `${prefix}${cursor}` : cursor;
+}
+
+function decodeCursor(cursor: string | null): {
+  preferred: ProviderId | null;
+  inner: string | null;
+} {
+  if (!cursor) return { preferred: null, inner: null };
+  for (const [provider, prefix] of Object.entries(CURSOR_PREFIX)) {
+    if (cursor.startsWith(prefix)) {
+      return {
+        preferred: provider as ProviderId,
+        inner: cursor.slice(prefix.length),
+      };
+    }
+  }
+  // A cursor written before provider encoding existed cannot be trusted
+  // with the new primary source; restart cleanly and overwrite it.
+  return { preferred: null, inner: null };
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export class ChainHistory implements WalletFlowSource, WalletTxSource {
   private readonly explorer: WalletFlowSource & WalletTxSource;
+  private readonly etherscan: WalletFlowSource & WalletTxSource;
+  private readonly routescan: WalletFlowSource & WalletTxSource;
   private readonly rpc: WalletFlowSource | null;
   private readonly solana: WalletFlowSource & WalletTxSource;
 
@@ -53,6 +93,11 @@ export class ChainHistory implements WalletFlowSource, WalletTxSource {
     options: ChainHistoryOptions = {},
   ) {
     this.explorer = options.explorer ?? new Blockscout();
+    const etherscanKey = process.env.ETHERSCAN_API_KEY?.trim();
+    this.etherscan =
+      options.etherscan ??
+      (etherscanKey ? new EtherscanV2({ apiKey: etherscanKey }) : new EtherscanMcp());
+    this.routescan = options.routescan ?? new Routescan();
     this.rpc =
       options.rpc ??
       (RPC_HISTORY_NETWORKS.length > 0
@@ -72,21 +117,10 @@ export class ChainHistory implements WalletFlowSource, WalletTxSource {
     cursor: string | null,
   ): Promise<Page<FlowTick>> {
     if (network === "solana") {
-      return this.solana.walletFlows(network, wallet, cursor);
+      const page = await this.solana.walletFlows(network, wallet, cursor);
+      return { ...page, provider: page.provider ?? "solana" };
     }
-    if (this.explorerWorks(network)) {
-      try {
-        const page = await this.explorer.walletFlows(network, wallet, cursor);
-        // An explorer that answers with nothing is not answering. A chain
-        // behind a challenge, or a broken one, comes back empty, and the
-        // public RPC may still serve it.
-        if (page.items.length > 0 || this.rpc === null) return page;
-      } catch {
-        // The explorer refused. The RPC may still serve the chain.
-      }
-    }
-    if (this.rpc === null) return { items: [], next: null };
-    return this.rpc.walletFlows(network, wallet, cursor);
+    return this.fetchWithFailover<FlowTick>(network, wallet, cursor, "flows");
   }
 
   async walletTransactions(
@@ -95,23 +129,81 @@ export class ChainHistory implements WalletFlowSource, WalletTxSource {
     cursor: string | null,
   ): Promise<Page<TxTick>> {
     if (network === "solana") {
-      return this.solana.walletTransactions(network, wallet, cursor);
+      const page = await this.solana.walletTransactions(network, wallet, cursor);
+      return { ...page, provider: page.provider ?? "solana" };
     }
-    if (!this.explorerWorks(network)) return { items: [], next: null };
-    try {
-      return await this.explorer.walletTransactions(network, wallet, cursor);
-    } catch {
-      return { items: [], next: null };
-    }
+    return this.fetchWithFailover<TxTick>(network, wallet, cursor, "txs");
   }
 
-  /**
-   * Whether the explorer is worth asking.
-   *
-   * A chain whose explorer is known to answer is asked. A chain with no
-   * explorer at all is not, because the attempt would only cost a timeout.
-   */
-  private explorerWorks(network: Network): boolean {
-    return ChainHistory.hasExplorer(network);
+  private providerOrder(network: Network, stream: Stream): ProviderId[] {
+    const order: ProviderId[] = ["etherscan"];
+    if (ChainHistory.hasExplorer(network)) order.push("blockscout");
+    if (network === "avax" || network === "eth") order.push("routescan");
+    if (stream === "flows" && this.rpc !== null) order.push("rpc");
+    return order;
+  }
+
+  private async callProvider<T>(
+    provider: ProviderId,
+    stream: Stream,
+    network: Network,
+    wallet: Address,
+    cursor: string | null,
+  ): Promise<Page<T>> {
+    if (provider === "etherscan") {
+      return stream === "flows"
+        ? ((await this.etherscan.walletFlows(network, wallet, cursor)) as Page<T>)
+        : ((await this.etherscan.walletTransactions(network, wallet, cursor)) as Page<T>);
+    }
+    if (provider === "blockscout") {
+      return stream === "flows"
+        ? ((await this.explorer.walletFlows(network, wallet, cursor)) as Page<T>)
+        : ((await this.explorer.walletTransactions(network, wallet, cursor)) as Page<T>);
+    }
+    if (provider === "routescan") {
+      return stream === "flows"
+        ? ((await this.routescan.walletFlows(network, wallet, cursor)) as Page<T>)
+        : ((await this.routescan.walletTransactions(network, wallet, cursor)) as Page<T>);
+    }
+    if (this.rpc === null) {
+      throw new Error(`no public RPC flow source for network: ${network}`);
+    }
+    return (await this.rpc.walletFlows(
+      network,
+      wallet,
+      cursor,
+    )) as Page<T>;
+  }
+
+  private async fetchWithFailover<T>(
+    network: Network,
+    wallet: Address,
+    cursor: string | null,
+    stream: Stream,
+  ): Promise<Page<T>> {
+    const decoded = decodeCursor(cursor);
+    const order = this.providerOrder(network, stream);
+    if (decoded.preferred && order.includes(decoded.preferred)) {
+      order.splice(order.indexOf(decoded.preferred), 1);
+      order.unshift(decoded.preferred);
+    }
+
+    const failures: string[] = [];
+    for (const provider of order) {
+      const inner = provider === decoded.preferred ? decoded.inner : null;
+      try {
+        const page = await this.callProvider<T>(provider, stream, network, wallet, inner);
+        return {
+          items: page.items,
+          next: encodeCursor(provider, page.next),
+          provider: page.provider ?? provider,
+        };
+      } catch (error) {
+        failures.push(`${provider}: ${errorMessage(error)}`);
+      }
+    }
+    throw new Error(
+      `all history sources failed for ${network} ${wallet} (${stream}): ${failures.join("; ")}`,
+    );
   }
 }

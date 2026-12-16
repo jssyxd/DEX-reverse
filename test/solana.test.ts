@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { parseAddress } from "../src/domain/ids";
 import {
+  SolanaHistory,
   parseCursor,
   parseSignatureEntry,
   parseTransactionBalances,
@@ -62,5 +63,42 @@ describe("Solana parsers", () => {
     // native lamports: the diff is 1 lamport out.
     expect(parsed?.preLamports).toBe(100n);
     expect(parsed?.postLamports).toBe(99n);
+  });
+
+  test("RPC errors reject instead of returning an empty exhausted page", async () => {
+    const wallet = parseAddress("A7dJAM7v54Vj4C78oAsmvvfQTz6BRsxtgZRqKpQYe5v9", "solana");
+    const history = new SolanaHistory({
+      call: async () => ({ error: { code: -32000, message: "rate limited" } }),
+    });
+    await expect(history.walletFlows("solana", wallet, null)).rejects.toThrow(
+      /getSignaturesForAddress failed/,
+    );
+  });
+
+  test("the same signature is memoized per wallet, not across wallets", async () => {
+    const walletA = parseAddress("A7dJAM7v54Vj4C78oAsmvvfQTz6BRsxtgZRqKpQYe5v9", "solana");
+    const walletB = parseAddress("6nmh4zotwfx1t5jo1b2FE3mpBL1JNGJxGmCgc1V4GrLH", "solana");
+    const sig = "2EMAPHUAv367itdcp4yHHj8Ms1Dt4oFU6MwC6Y3oVoqqHBaZpvrYdj55us2YYZhh8unvfQnVDGCR5aAKPAfVgug8";
+    let calls = 0;
+    const history = new SolanaHistory({
+      pageSize: 1000,
+      call: async (method) => {
+        if (method === "getSignaturesForAddress") {
+          return { result: [{ signature: sig, slot: 1, blockTime: 100, err: null }] };
+        }
+        calls += 1;
+        return {
+          result: {
+            slot: 1,
+            blockTime: 100,
+            transaction: { message: { accountKeys: [] } },
+            meta: { preTokenBalances: [], postTokenBalances: [], fee: "4000" },
+          },
+        };
+      },
+    });
+    await history.walletFlows("solana", walletA, null);
+    await history.walletFlows("solana", walletB, null);
+    expect(calls).toBe(2);
   });
 });
