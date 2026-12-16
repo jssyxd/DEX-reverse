@@ -117,3 +117,15 @@ not block completion. Cursor JSON includes `noNative`; a `--no-native` complete 
 reprocessed by a later normal run. Wrap/unwrap records have `action=wrap_unwrap`,
 `volumeUsd=null`; `Store.listTrades` no longer synthesizes volume from legs
 (`volumeUsd = stored trades.volume_usd` only).
+
+## 2026-12-16 — iflow/database is CIFS; never point enrich at price_bars.sqlite over it
+
+`/home/da/桌面/iflow` is a CIFS mount (`//192.168.1.6/iflow`) with ~70–95ms random
+read latency; point queries on the 1.17GB `price_bars.sqlite` made enrichment ~5min per
+wallet. `openPriceDb` now lazy-loads sibling binary series
+`<db_dir>/price_series/<ASSET>.f64` ([ts_sec, close] little-endian float64 pairs). A
+local fast copy lives at `repo/data/prices/price_bars.sqlite` (schema-only) +
+`repo/data/prices/price_series/*.f64`; pass that path to `--price-db` for runs. Avoid
+full-table `GROUP BY`/per-source `WHERE` scans over CIFS sqlite in verify scripts (use
+parquet footer stats + point queries instead). `data-series` runs `series` twice for
+idempotence; each full verify pass over parquet reads ~500MB on CIFS (~2.5 min).
