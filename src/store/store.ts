@@ -350,6 +350,15 @@ export class Store {
   }
 
   /** Record which pool a trade happened in. */
+  /** Overwrite the method label of one existing trade row (used by enrichment decoding). */
+  setTradeMethod(network: Network, wallet: Address, txHash: TxHash, method: string): void {
+    this.db
+      .query(
+        `UPDATE trades SET method = ? WHERE network = ? AND wallet = ? AND tx_hash = ?`,
+      )
+      .run(method, network, wallet, txHash);
+  }
+
   linkPool(
     network: Network,
     wallet: Address,
@@ -397,12 +406,11 @@ export class Store {
       const hasIn = txLegs.some((leg) => leg.direction === "in");
       const pairing: Pairing =
         hasOut && hasIn ? "paired" : hasOut || hasIn ? "partial" : "unknown";
-      const legVolume = txLegs
-        .filter((leg) => leg.direction === "out")
-        .reduce<number | null>((sum, leg) => {
-          if (leg.usdValue === null) return sum;
-          return (sum ?? 0) + leg.usdValue;
-        }, null);
+      const outLegs = txLegs.filter((leg) => leg.direction === "out");
+      const legVolume =
+        outLegs.length > 0 && outLegs.every((leg) => leg.usdValue !== null)
+          ? outLegs.reduce((sum, leg) => sum + (leg.usdValue ?? 0), 0)
+          : null;
       return {
         network: row.network as Network,
         wallet: row.wallet as Address,
