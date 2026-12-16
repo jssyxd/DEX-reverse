@@ -1,0 +1,23 @@
+# Local OpenAI-compatible embeddings service for RD-Agent factor retrieval.
+# Copy to ~/.config/systemd/user/local-embedding.service, set the paths for your
+# checkout and venv, then: systemctl --user daemon-reload && systemctl --user enable --now local-embedding.service
+[Unit]
+Description=Local OpenAI-compatible embeddings server (FastEmbed Qwen3-Embedding-0.6B-Q)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/dex-reverse/scripts/local-embedding
+ExecStart=%h/projects/.venv-embed/bin/python %h/dex-reverse/scripts/local-embedding/server.py
+Environment=HF_HUB_OFFLINE=1
+Environment=FASTEMBED_CACHE_DIR=%h/.cache/fastembed
+Environment=SERVED_MODEL_NAME=Qwen3-Embedding-0.6B
+Environment=EMBEDDING_HOST=127.0.0.1
+Environment=EMBEDDING_PORT=8018
+Environment=EMBEDDING_THREADS=8
+Environment=EMBEDDING_BATCH_SIZE=16
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

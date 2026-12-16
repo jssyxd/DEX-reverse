@@ -19,7 +19,9 @@ export BACKEND=rdagent.oai.backend.LiteLLMAPIBackend
 export OPENAI_API_KEY="<deepseek key>"        # NOT DEEPSEEK_API_KEY
 export OPENAI_API_BASE="https://api.deepseek.com"
 export CHAT_MODEL="openai/deepseek-chat"
-export EMBEDDING_MODEL="litellm_proxy/gemini-embedding-001"
+export EMBEDDING_MODEL="litellm_proxy/Qwen3-Embedding-0.6B"   # local CPU service
+export LITELLM_PROXY_API_BASE="http://127.0.0.1:8018/v1"
+export LITELLM_PROXY_API_KEY="sk-local-dummy"
 export CONDA_DEFAULT_ENV="rdagent4qlib"        # required or CondaConf fails
 export PATH=/opt/rdagent/bin:$PATH
 ```
@@ -32,14 +34,23 @@ Traps learned the hard way:
    The earlier crypto run's log confirms `openai_api_key='sk-…'`.
 2. `CONDA_DEFAULT_ENV` must name the conda env, here `rdagent4qlib`. Without
    it, `fin_quant` crashes with `CondaConf.conda_env_name=None`.
-3. `embedding_model=litellm_proxy/gemini-embedding-001` needs a LiteLLM proxy
-   key and base URL. It fails with `Missing credentials` without one, but that
-   does not block factor generation, only factor retrieval.
+3. `litellm_proxy/*` reads `LITELLM_PROXY_API_BASE` and `LITELLM_PROXY_API_KEY`
+   from the environment; do not repoint `OPENAI_API_BASE` at it or the DeepSeek
+   chat model breaks. Local service: user systemd unit
+   `local-embedding.service` listens on `127.0.0.1:8018/v1` serving FastEmbed
+   int8 `Qwen/Qwen3-Embedding-0.6B-Q` (code in this repo at
+   `scripts/local-embedding/server.py`, setup in `scripts/local-embedding/README.md`,
+   live copy `/home/da/projects/local-embedding/server.py`, venv
+   `/home/da/projects/.venv-embed`, model cache `/home/da/.cache/fastembed`).
+   Check with `systemctl --user status local-embedding.service` and
+   `curl --noproxy '*' http://127.0.0.1:8018/health`; restart with
+   `systemctl --user restart local-embedding.service`. Loopback requests must bypass
+   any HTTP proxy.
 
 ## Smoke test
 
 ```bash
-rdagent health_check     # chat test should pass, embedding test will fail without the proxy
+rdagent health_check     # chat and embedding tests should both pass
 rdagent fin_quant        # observe Start Loop 0, Step 0: direct_exp_gen
 ```
 

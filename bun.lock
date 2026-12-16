@@ -4,6 +4,9 @@
   "workspaces": {
     "": {
       "name": "dex-reverse",
+      "dependencies": {
+        "bun-types": "^1.4.5",
+      },
       "devDependencies": {
         "@types/bun": "^1.2.22",
         "typescript": "^5.9.2",

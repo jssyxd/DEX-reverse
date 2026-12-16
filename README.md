@@ -106,6 +106,12 @@ the resources each one still needs are documented as skills in
 `rdagent-wsl`. The credential and data survey is in
 [research/strategy-reverse-engineering.md](research/strategy-reverse-engineering.md).
 
+RD-Agent factor retrieval uses a local CPU embedding service instead of a
+hosted embedding API. `scripts/local-embedding/server.py` serves an
+OpenAI-compatible `/v1/embeddings` endpoint with FastEmbed
+`Qwen/Qwen3-Embedding-0.6B-Q`; installation and the systemd user unit are in
+[scripts/local-embedding/README.md](scripts/local-embedding/README.md).
+
 ## Use as a library
 
 ```ts
@@ -202,9 +208,9 @@ What comes next, in the order it should land.
 4. **0xArchive live run.** With `OXARCHIVE_API_KEY`, run the live
    `queue-replay` against fresh Hyperliquid and Lighter data instead of the
    bundled fixtures.
-5. **Full RD-Agent fin_quant.** With the LiteLLM proxy embedding key and a
-   higher DeepSeek rate limit, run the loop past the first evolution and read
-   the factors it converges on.
+5. **Full RD-Agent fin_quant.** With local CPU embeddings (configured in
+   `dex-reverse.env`) and a higher DeepSeek rate limit, run the loop past the
+   first evolution and read the factors it converges on.
 6. **Orderbook backtests.** Feed the `W:/database` governed orderbook Parquet
    through nautilus_trader and hftbacktest to validate reconstructed rules
    against real market microstructure.

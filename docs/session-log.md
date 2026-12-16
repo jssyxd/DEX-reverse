@@ -131,3 +131,22 @@ Everything keyless succeeded. One key is still missing.
   ends with position -1, balance 0.00989, fee 6.9e-6, one fill. The
   W:/database orderbook lake now runs through hftbacktest, not just through
   the nautilus TradeTick smoke.
+
+## 2026-12-16 local CPU embeddings for RD-Agent
+
+- Replaced the missing external `litellm_proxy/gemini-embedding-001` with a
+  local OpenAI-compatible embedding service. `local-embedding.service`
+  (systemd --user) serves FastEmbed ONNX int8 `Qwen/Qwen3-Embedding-0.6B-Q`
+  at `http://127.0.0.1:8018/v1` (1024-dim, multilingual, ~1.4-2.3 GB RSS).
+  Code is in the repo at `scripts/local-embedding/server.py` (live copy
+  `/home/da/projects/local-embedding/server.py`), venv
+  `/home/da/projects/.venv-embed`, model cache `/home/da/.cache/fastembed`.
+- `dex-reverse.env` now exports `EMBEDDING_MODEL=litellm_proxy/Qwen3-Embedding-0.6B`,
+  `LITELLM_PROXY_API_BASE=http://127.0.0.1:8018/v1`,
+  `LITELLM_PROXY_API_KEY=sk-local-dummy`. Chat remains on DeepSeek
+  (`OPENAI_API_BASE=https://api.deepseek.com`).
+- Verified: `rdagent` `env_check` passes both embedding and chat; RD-Agent
+  `APIBackend().create_embedding` embeds 16 short texts in ~3.8 s;
+  `calculate_embedding_distance_between_str_list` returns meaningful
+  similarities (reversal vs mean-reversion 0.827). DeepSeek API has no
+  `/v1/embeddings` endpoint (404), so the DeepSeek key cannot provide embeddings.
