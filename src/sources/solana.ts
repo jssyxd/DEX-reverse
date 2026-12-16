@@ -73,12 +73,15 @@ interface ParsedTransaction {
 export function defaultRpcCall(rpcUrl: string | string[]) {
   const urls = Array.isArray(rpcUrl) ? rpcUrl : [rpcUrl];
   let last = 0;
+  let preferred = 0;
   const minIntervalMs = 60;
 
   return async (method: string, params: unknown[]): Promise<unknown> => {
     let lastError: Error | null = null;
+    const startIndex = preferred;
     for (let attempt = 0; ; attempt++) {
-      const url = urls[attempt % urls.length]!;
+      const index = (startIndex + attempt) % urls.length;
+      const url = urls[index]!;
       const now = Date.now();
       const wait = last + minIntervalMs - now;
       if (wait > 0) await sleep(wait);
@@ -106,8 +109,10 @@ export function defaultRpcCall(rpcUrl: string | string[]) {
             `Solana RPC rate limited from ${new URL(url).host}: ${body.error.message ?? body.error.code}`,
           );
         }
+        preferred = index;
         return body as unknown;
       } catch (error) {
+        if (urls.length > 1) preferred = (index + 1) % urls.length;
         lastError = error instanceof Error ? error : new Error(String(error));
         if (attempt >= Math.max(3, urls.length * 2)) throw lastError;
         await sleep(400 * 2 ** Math.min(attempt, 4));
@@ -388,7 +393,12 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
     const rpcUrls = options.rpcUrl
       ? [options.rpcUrl]
       : (options.rpcUrls ?? [SOLANA_RPC_URL, ...SOLANA_RPC_URLS.slice(1)]);
-    this.pageSize = options.pageSize ?? SOLANA_PAGE_SIZE;
+    const envPageSize = Number(process.env.SOLANA_PAGE_SIZE);
+    this.pageSize =
+      options.pageSize ??
+      (Number.isSafeInteger(envPageSize) && envPageSize > 0
+        ? envPageSize
+        : SOLANA_PAGE_SIZE);
     this.concurrency = options.concurrency ?? 5;
     this.call = options.call ?? defaultRpcCall(rpcUrls);
   }

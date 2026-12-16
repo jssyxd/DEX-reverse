@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { parseAddress } from "../src/domain/ids";
 import {
+  defaultRpcCall,
   SolanaHistory,
   parseCursor,
   parseSignatureEntry,
@@ -100,5 +101,58 @@ describe("Solana parsers", () => {
     await history.walletFlows("solana", walletA, null);
     await history.walletFlows("solana", walletB, null);
     expect(calls).toBe(2);
+  });
+});
+
+describe("Solana fallback transport", () => {
+  test("SOLANA_PAGE_SIZE bounds the signature page request", async () => {
+    const previous = process.env.SOLANA_PAGE_SIZE;
+    process.env.SOLANA_PAGE_SIZE = "50";
+    let requestedLimit: unknown;
+    try {
+      const history = new SolanaHistory({
+        call: async (method, params) => {
+          if (method === "getSignaturesForAddress") {
+            requestedLimit = (params[1] as { limit?: unknown }).limit;
+            return { result: [] };
+          }
+          return { result: null };
+        },
+      });
+      await history.walletFlows(
+        "solana",
+        parseAddress("A7dJAM7v54Vj4C78oAsmvvfQTz6BRsxtgZRqKpQYe5v9", "solana"),
+        null,
+      );
+    } finally {
+      if (previous === undefined) delete process.env.SOLANA_PAGE_SIZE;
+      else process.env.SOLANA_PAGE_SIZE = previous;
+    }
+    expect(requestedLimit).toBe(50);
+  });
+
+  test("a rate-limited mirror stays out of the way on the next call", async () => {
+    const originalFetch = globalThis.fetch;
+    const calls: string[] = [];
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      calls.push(url);
+      const body = url.includes("one.example")
+        ? { error: { code: 429, message: "too many requests" } }
+        : { result: [] };
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+    try {
+      const call = defaultRpcCall(["https://one.example", "https://two.example"]);
+      await call("getSignaturesForAddress", []);
+      calls.length = 0;
+      await call("getSignaturesForAddress", []);
+      expect(calls).toEqual(["https://two.example"]);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

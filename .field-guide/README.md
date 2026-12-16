@@ -58,3 +58,9 @@ GeckoTerminal shared-host limit behaves as ~2-3 successes per 20s; 8 parallel di
 Blockscout hosts: `eth.blockscout.com` and `explorer.optimism.io` return 200; `base/blockscout.com`, `arbitrum.blockscout.com`, `polygon.blockscout.com` return 403 Cloudflare "Just a moment..."; `avax.blockscout.com` returns 404 `default backend - 404`. `ChainHistory` swallows explorer errors as empty pages and falls back to public RPC, whose token list comes from store legs (empty for fresh recon) so those chains yield 0 rows with `reachedSince:true` and no errors. Solana public RPC (100 signatures/page + per-signature getTransaction) did not finish one wallet in 12 min.
 
 Local CPU embedding: `systemctl --user status local-embedding.service`, health `http://127.0.0.1:8018/health`, model `Qwen3-Embedding-0.6B-Q` at `/v1`; RD-Agent uses `EMBEDDING_MODEL=litellm_proxy/Qwen3-Embedding-0.6B`.
+
+## 2026-12-16 — Etherscan V2 free key refuses four chains; MCP serves them
+
+With `ETHERSCAN_API_KEY` set, `src/sources/etherscan-v2.ts` gets `Free API access is not supported for this chain` from `api.etherscan.io/v2/api` for `bsc`, `base`, `optimism`, and `avax`; `eth`, `arbitrum`, and `polygon_pos` answer. The keyless `https://mcp-keyless.etherscan.io/mcp` adapter answers all seven chains for `get_token_transfers` and `get_transactions`. `ChainHistory` now falls back from V2 to MCP inside the `etherscan` provider and caches V2-unsupported chains per process.
+
+Blockscout still answers 403 Cloudflare on `base`/`arbitrum`/`polygon` and 404 on `avax`. `optimism` Blockscout and `avax` Routescan answer. Solana `api.mainnet-beta.solana.com` returned 429 for `getSignaturesForAddress` while `solana-rpc.publicnode.com` and `api.zan.top/solana-mainnet` answered; `SOLANA_PAGE_SIZE` limits the 1000-signature walk.

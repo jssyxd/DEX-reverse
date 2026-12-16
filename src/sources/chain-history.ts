@@ -21,7 +21,8 @@ import { RpcWalletFlows } from "./rpc";
 import { SolanaHistory } from "./solana";
 import { EtherscanMcp } from "./etherscan-mcp";
 import { EtherscanV2 } from "./etherscan-v2";
-import { Routescan } from "./routescan";
+import { Routescan, ROUTESCAN_CHAIN_IDS } from "./routescan";
+import { SourceError } from "./ports";
 import { BLOCKSCOUT_HOSTS, RPC_HISTORY_NETWORKS } from "../chains";
 
 /** The tokens a wallet has been seen moving, which the RPC filter needs. */
@@ -33,8 +34,12 @@ function tokensFromStore(store: Store) {
 export interface ChainHistoryOptions {
   /** Override the explorer, for a test. */
   explorer?: WalletFlowSource & WalletTxSource;
-  /** Override the keyless Etherscan MCP source, for a test. */
+  /** Override every Etherscan source with one source, for a test. */
   etherscan?: WalletFlowSource & WalletTxSource;
+  /** Override the keyed Etherscan V2 source, for a test. */
+  etherscanV2?: WalletFlowSource & WalletTxSource;
+  /** Override the keyless Etherscan MCP source, for a test. */
+  etherscanMcp?: WalletFlowSource & WalletTxSource;
   /** Override the keyless Routescan source, for a test. */
   routescan?: WalletFlowSource & WalletTxSource;
   /** Override the RPC path, for a test. */
@@ -44,7 +49,33 @@ export interface ChainHistoryOptions {
 }
 
 type Stream = "flows" | "txs";
-type ProviderId = "etherscan" | "blockscout" | "routescan" | "rpc";
+export type ProviderId = "etherscan" | "blockscout" | "routescan" | "rpc";
+
+/**
+ * The fallback ladder for one stream, in the order sources are tried.
+ *
+ * This function is the executable rule: a source is listed only when it can
+ * answer that stream. The public RPC serves token flows only, so a chain
+ * without an Etherscan, Blockscout, or Routescan source has no transaction
+ * fallback. A failed source is never reported as an exhausted page.
+ */
+export function historyProviderOrder(
+  network: Network,
+  stream: Stream,
+  options: { hasRpc: boolean },
+): ProviderId[] {
+  const order: ProviderId[] = ["etherscan"];
+  if (BLOCKSCOUT_HOSTS[network] !== undefined) order.push("blockscout");
+  if (ROUTESCAN_CHAIN_IDS[network] !== undefined) order.push("routescan");
+  if (
+    stream === "flows" &&
+    options.hasRpc &&
+    RPC_HISTORY_NETWORKS.includes(network)
+  ) {
+    order.push("rpc");
+  }
+  return order;
+}
 
 const CURSOR_PREFIX: Record<ProviderId, string> = {
   etherscan: "et1|",
@@ -83,7 +114,12 @@ function errorMessage(error: unknown): string {
 
 export class ChainHistory implements WalletFlowSource, WalletTxSource {
   private readonly explorer: WalletFlowSource & WalletTxSource;
-  private readonly etherscan: WalletFlowSource & WalletTxSource;
+  private readonly etherscanCandidates: Array<{
+    label: "etherscan-v2" | "etherscan-mcp" | "etherscan";
+    source: WalletFlowSource & WalletTxSource;
+  }>;
+  /** Chains whose configured key cannot serve, learned from a typed refusal. */
+  private readonly unsupportedV2Networks = new Set<Network>();
   private readonly routescan: WalletFlowSource & WalletTxSource;
   private readonly rpc: WalletFlowSource | null;
   private readonly solana: WalletFlowSource & WalletTxSource;
@@ -94,9 +130,18 @@ export class ChainHistory implements WalletFlowSource, WalletTxSource {
   ) {
     this.explorer = options.explorer ?? new Blockscout();
     const etherscanKey = process.env.ETHERSCAN_API_KEY?.trim();
-    this.etherscan =
-      options.etherscan ??
-      (etherscanKey ? new EtherscanV2({ apiKey: etherscanKey }) : new EtherscanMcp());
+    const etherscanV2 =
+      options.etherscanV2 ??
+      (etherscanKey ? new EtherscanV2({ apiKey: etherscanKey }) : null);
+    const etherscanMcp = options.etherscanMcp ?? new EtherscanMcp();
+    this.etherscanCandidates = options.etherscan
+      ? [{ label: "etherscan", source: options.etherscan }]
+      : [
+          ...(etherscanV2
+            ? [{ label: "etherscan-v2" as const, source: etherscanV2 }]
+            : []),
+          { label: "etherscan-mcp" as const, source: etherscanMcp },
+        ];
     this.routescan = options.routescan ?? new Routescan();
     this.rpc =
       options.rpc ??
@@ -136,11 +181,55 @@ export class ChainHistory implements WalletFlowSource, WalletTxSource {
   }
 
   private providerOrder(network: Network, stream: Stream): ProviderId[] {
-    const order: ProviderId[] = ["etherscan"];
-    if (ChainHistory.hasExplorer(network)) order.push("blockscout");
-    if (network === "avax" || network === "eth") order.push("routescan");
-    if (stream === "flows" && this.rpc !== null) order.push("rpc");
-    return order;
+    return historyProviderOrder(network, stream, {
+      hasRpc: this.rpc !== null,
+    });
+  }
+
+  /**
+   * Try the configured Etherscan sources in order. The keyed V2 source and
+   * the keyless MCP source share one cursor shape, so a mid-walk failover
+   * resumes on the same page and block window. A chain the key cannot serve
+   * is remembered so later wallets skip the refusal.
+   */
+  private async callEtherscan<T>(
+    stream: Stream,
+    network: Network,
+    wallet: Address,
+    cursor: string | null,
+  ): Promise<Page<T>> {
+    const failures: string[] = [];
+    for (const candidate of this.etherscanCandidates) {
+      if (
+        candidate.label === "etherscan-v2" &&
+        this.unsupportedV2Networks.has(network)
+      ) {
+        continue;
+      }
+      try {
+        const page =
+          stream === "flows"
+            ? await candidate.source.walletFlows(network, wallet, cursor)
+            : await candidate.source.walletTransactions(network, wallet, cursor);
+        return page as Page<T>;
+      } catch (error) {
+        const message = errorMessage(error);
+        if (
+          candidate.label === "etherscan-v2" &&
+          error instanceof SourceError &&
+          !error.retryable &&
+          /not supported|upgrade your api plan|free api access/i.test(message)
+        ) {
+          this.unsupportedV2Networks.add(network);
+        }
+        failures.push(`${candidate.label}: ${message}`);
+      }
+    }
+    throw new Error(
+      failures.length > 0
+        ? failures.join("; ")
+        : "no Etherscan source configured",
+    );
   }
 
   private async callProvider<T>(
@@ -151,9 +240,7 @@ export class ChainHistory implements WalletFlowSource, WalletTxSource {
     cursor: string | null,
   ): Promise<Page<T>> {
     if (provider === "etherscan") {
-      return stream === "flows"
-        ? ((await this.etherscan.walletFlows(network, wallet, cursor)) as Page<T>)
-        : ((await this.etherscan.walletTransactions(network, wallet, cursor)) as Page<T>);
+      return this.callEtherscan<T>(stream, network, wallet, cursor);
     }
     if (provider === "blockscout") {
       return stream === "flows"

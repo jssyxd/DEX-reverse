@@ -146,6 +146,8 @@ for (const candidate of discover.top("base", 10)) {
 Every call goes through one HTTP client that spaces requests per host, backs
 off on a 429, and retries a Cloudflare challenge briefly before falling back to
 another source.
+The per-chain provider ladder, failure classification, and coverage rules are
+in [docs/fallback-rules.md](docs/fallback-rules.md).
 
 The design notes, including the verified facts about each source and the
 reasoning behind the data model, are in [docs/design.md](docs/design.md).
