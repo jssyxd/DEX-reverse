@@ -169,3 +169,51 @@ Open-source and community research used to freeze these rules is in
 `research/recon-enrichment-research.md` (evm-indexer leg verification, rotki spam
 heuristics, eth_defi fee-on-transfer, Indexbase internal-tx semantics, Triport Solana
 balance deltas, Dune/DefiLlama volume conventions, Arkham/GoldRush x.com threads).
+
+## Performance path on this machine (2026-12-17)
+
+`/home/da/桌面/iflow` is a CIFS share (`//192.168.1.6/iflow`) with high per-page
+latency; a point query against the 1.17GB `price_bars.sqlite` took ~70–95ms. The lake
+script therefore also writes compact raw binary series:
+
+- `<price_db_dir>/price_series/<ASSET>.f64` — little-endian float64 pairs
+  `[unix_seconds, close, ...]` ascending (11 assets, ~17.2MB each, 188,972,944 bytes
+  total). `openPriceDb` lazy-loads the needed asset file once (binary search in memory)
+  and falls back to SQLite only when a series file is absent.
+- A fast local copy for enrichment runs lives at `data/prices/price_bars.sqlite`
+  (schema-only) + `data/prices/price_series/*.f64` (hashes verified identical to lake).
+- `enrich` asks the public RPC for `tx.value` only for leg-bearing trades with stored tx
+  metadata (wallet could be tx.from/to); contract-initiated token flows are excluded from
+  RPC hints while internal-tx providers still cover contract-paid native. RPC batches
+  default to 100 (`NATIVE_RPC_BATCH_SIZE` env override, 1..500) and abort a wallet's
+  remaining batches after an all-unusable batch of ≥20.
+
+## Results (2026-12-17, current tier-10 recon DBs)
+
+| chain | records | swaps | volumeUsd | feeUsd | side buy/sell | legs USD | notes |
+|---|---:|---:|---:|---:|---:|---:|---|
+| eth | 3582 | 1 | 3 | 0 | 0/0 | 12 | mostly inbound tokens/airdrops |
+| bsc | 19863 | 1 | 0 | 0 | 0/0 | 0 | spam tokens unpriced (allowlist blocks fake symbols) |
+| base | 4452 | 4 | 2 | 0 | 0/0 | 14 | mostly inbound airdrops |
+| arbitrum | 4101 | 0 | 4001 | 1037 | 0/0 | 4001 | cbBTC out-transfers priced via BTC series |
+| polygon_pos | 6992 | 2792 | 4694 | 3340 | 0/0 | 7492 | swaps are stable↔WPOL (both quote → side null) |
+| optimism | 4403 | 1050 | 2992 | 2533 | 9/207 | 5098 | OP/ETH swaps; 6 tx receipt warnings (archive) |
+| avax | 112 | 4 | 47 | 47 | 0/0 | 66 | includes 5 wrap/unwrap excluded from swap volume |
+| solana | 607 | 497 | 603 | 607 | 260/221 | 1098 | native SOL legs + mint mapping |
+
+All 80 wallets (10 per chain) are `complete:true`; backup before enrichment is
+`data/recon-pre-enrich-20261216/`; old round1 data remains in
+`data/recon-round1-20261216/`. Per-chain artifacts: `trade-records.jsonl`,
+`enrichment.jsonl`, re-rendered `logs/`, appended `report.md`. Idempotent rerun on
+polygon_pos produced 0 updates and identical `trade-records.jsonl` sha256.
+
+Lake backfill deliverables (`/home/da/桌面/iflow/database`):
+- `scripts/fetch_recon_market_history.py` (idempotent fetch/build/verify/series).
+- Raw: Binance Vision 1m monthly zips + current-month API JSON for 11 symbols;
+  `01_raw_lake/okx/history/{INST}/{1H,15m}/..._raw.jsonl`.
+- Governed: `03_governed_lake/recon_prices/binance_spot/*/1m.parquet` (11 assets,
+  2024-12-01..2026-12-16, ~1.07M rows each), `okx_spot/*/{1H,15m}.parquet`,
+  `price_bars.sqlite` (12,598,192 rows; binance_vision 11,563,200, binance_api 247,609,
+  okx_history 787,383 = 15m rows; 1H rows collide with 15m at hourly ts under the frozen
+  PK so 15m wins, documented in manifest), `price_series/*.f64`,
+  `manifest.json` (invariants/coverage/price-series all passed).

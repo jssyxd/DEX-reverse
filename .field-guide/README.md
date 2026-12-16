@@ -64,3 +64,56 @@ Local CPU embedding: `systemctl --user status local-embedding.service`, health `
 With `ETHERSCAN_API_KEY` set, `src/sources/etherscan-v2.ts` gets `Free API access is not supported for this chain` from `api.etherscan.io/v2/api` for `bsc`, `base`, `optimism`, and `avax`; `eth`, `arbitrum`, and `polygon_pos` answer. The keyless `https://mcp-keyless.etherscan.io/mcp` adapter answers all seven chains for `get_token_transfers` and `get_transactions`. `ChainHistory` now falls back from V2 to MCP inside the `etherscan` provider and caches V2-unsupported chains per process.
 
 Blockscout still answers 403 Cloudflare on `base`/`arbitrum`/`polygon` and 404 on `avax`. `optimism` Blockscout and `avax` Routescan answer. Solana `api.mainnet-beta.solana.com` returned 429 for `getSignaturesForAddress` while `solana-rpc.publicnode.com` and `api.zan.top/solana-mainnet` answered; `SOLANA_PAGE_SIZE` limits the 1000-signature walk.
+
+## 2026-12-16 — Long multiline herdr prompts can stall omp workers as unsent drafts
+
+`herd-dispatch assign --message-file <long brief>` for `--kind omp` can return
+`delivery: unconfirmed` / `agent_prompt_stalled` with the pane stuck idle, the full
+brief visible as a `📄 #1` document preview and no turn started (verified on 4/5 workers;
+the pane shows only the welcome screen and the draft). A single-line `--message` pointing
+at the brief file (e.g. "Read <abs input.md> and execute it exactly ...") started all of
+them with `delivery: confirmed`. Do not resend blind; inspect the pane and respawn the
+stalled worker with a one-line pointer if it never leaves the welcome screen.
+
+## 2026-12-16 — Sourcing dex-reverse.env pollutes the persistent shell for tests
+
+Sourcing `dex-reverse.env` in the persistent bash session exports `ETHERSCAN_API_KEY`
+(and proxy vars). Tests that inject a fake `fetch`/V2 envelope then see a live key and
+attempt Etherscan V2, producing failures like `etherscan-v2: unexpected url
+https://api.etherscan.io/v2/api?...` or extra provider errors. Run tests with
+`env -u ETHERSCAN_API_KEY bun test ...` (or unset the env vars first).
+
+## 2026-12-16 — Binance Vision spot 1m zips mix ms and µs timestamps
+
+Newly downloaded Binance Vision spot 1m klines from 2025-01 on use microsecond
+`open_time` (e.g. `SOLUSDT-1m-2026-01.zip` row0 `1767225660000000`), while older
+BTCUSDT/ETHUSDT zips and daily Nov 2026 files use milliseconds (and have a CSV header,
+contrary to some docs). Normalize by magnitude (`ts > 1e14` → `ts/1000`) before any
+ms-window filter; otherwise 2025+ rows are silently dropped (`rows=67146` instead of
+~1.07M over 2024-12..2026-12).
+
+## 2026-12-16 — OKX history-candles returns in-progress bar; archive days are UTC+8
+
+`/api/v5/market/history-candles` includes the current incomplete bar with `confirm="0"`
+at index 0 — exclude it when building closed bars/price DB. Official OKX static archive
+(`/api/v5/public/market-data-history` module=1/2/3/11) interprets daily/monthly dates in
+**UTC+8** and daily candles are cheaper than REST paging; `history-candles` max limit is
+300 (not 100), 20 req/2s.
+
+## 2026-12-16 — Spoofed token symbols in recon DB; address allowlists required
+
+Real recon legs include thousands of fake `BNB` tokens on BSC, fake `ETH`/`AVAX`/`OP`
+contracts and zero-width lookalikes; Solana legs all have `symbol=null` (604/1108 are
+native `token=""` decimals 9). Never map canonical/stable identity by symbol; use
+per-chain address/mint allowlists (`TOKEN_ASSETS`/`STABLE_TOKENS` in
+`src/recon/enrich.ts`). `decimals=0` means unknown (spam airdrops), not 1.
+
+## 2026-12-16 — Enrichment resume/cursor semantics
+
+CLI `enrich` requires `--price-db` or `RECON_PRICE_DB`. Wallet `complete` now comes from
+`NativeHistoryResult.internalComplete` (an internal provider returned a complete stream);
+fallback warnings such as free-plan V2 refusal or MCP hourly cap stay in `errors` but do
+not block completion. Cursor JSON includes `noNative`; a `--no-native` complete wallet is
+reprocessed by a later normal run. Wrap/unwrap records have `action=wrap_unwrap`,
+`volumeUsd=null`; `Store.listTrades` no longer synthesizes volume from legs
+(`volumeUsd = stored trades.volume_usd` only).
