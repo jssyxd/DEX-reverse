@@ -87,6 +87,24 @@ wallet. `export` writes one wallet's detailed transaction record to
 reads and writes the same database, so a run of one command leaves the next one
 with what it needs.
 
+
+### Recon enrichment (logs → detailed trade records)
+
+The recon pipeline (`tools/recon.ts`) turns stored wallet history into detailed trade
+records: native legs, swap side, pairing, USD values from a governed price database,
+fees, and decoded methods. See [docs/recon-enrichment.md](docs/recon-enrichment.md) for
+the workflow, price-DB schema, semantics, limitations, and results; research notes are
+in [research/recon-enrichment-research.md](research/recon-enrichment-research.md) and
+[research/market-history-research.md](research/market-history-research.md).
+
+```bash
+bun run tools/recon.ts enrich --network <net> \
+  --addresses-file data/recon/<net>/addresses/tier-10.txt \
+  --db data/recon/<net>/recon.db --out data/recon/<net> \
+  --price-db /home/da/桌面/iflow/database/03_governed_lake/recon_prices/price_bars.sqlite \
+  --decode-methods
+```
+
 Verify the install:
 
 ```bash
