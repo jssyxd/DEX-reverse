@@ -129,6 +129,7 @@ describe("NativeHistory provider ladder", () => {
     });
     expect(first.errors).toHaveLength(1);
     expect(first.errors[0]).toContain("Free API access is not supported");
+    expect(first.internalComplete).toBe(true);
 
     const v2Request = new URL(v2Urls[0]!);
     expect(v2Request.searchParams.get("chainid")).toBe("56");
@@ -410,6 +411,7 @@ describe("NativeHistory provider ladder", () => {
     const result = await history.walletNativeTransfers("avax", WALLET, []);
 
     expect(result.sources).toEqual(["routescan"]);
+    expect(result.internalComplete).toBe(true);
     expect(result.transfers).toHaveLength(1);
     expect(result.transfers[0]).toMatchObject({
       txHash: parseTxHash(txHash(16), "avax"),
@@ -449,13 +451,20 @@ describe("NativeHistory provider ladder", () => {
       }
       if (url.includes("ethereum-rpc.publicnode.com")) {
         expect(init?.method).toBe("POST");
-        return jsonResponse([
-          {
+        const body = JSON.parse(String(init?.body)) as Array<{
+          id: number;
+          method: string;
+        }>;
+        return jsonResponse(
+          body.map((req) => ({
             jsonrpc: "2.0",
-            id: 0,
-            result: rpcResult(txHash(17), { value: "0x5" }),
-          },
-        ]);
+            id: req.id,
+            result:
+              req.method === "eth_getTransactionReceipt"
+                ? { status: "0x1" }
+                : rpcResult(txHash(17), { value: "0x5" }),
+          })),
+        );
       }
       throw new Error(`unexpected url ${url}`);
     };
@@ -483,6 +492,7 @@ describe("NativeHistory provider ladder", () => {
     const result = await history.walletNativeTransfers("eth", WALLET, [hint]);
 
     expect(result.sources).toEqual(["rpc"]);
+    expect(result.internalComplete).toBe(false);
     expect(result.transfers).toHaveLength(1);
     expect(result.transfers[0]).toMatchObject({
       source: "rpc",
@@ -530,8 +540,103 @@ describe("NativeHistory provider ladder", () => {
     const result = await history.walletNativeTransfers("eth", WALLET, []);
     expect(result.transfers).toEqual([]);
     expect(result.sources).toEqual([]);
+    expect(result.internalComplete).toBe(false);
     expect(result.errors).toHaveLength(3);
     expect(result.errors.some((e) => e.includes("no items array"))).toBe(true);
+  });
+
+  test("MCP error envelope with empty-string result is not an empty success", async () => {
+    const fetchMock = async (
+      input: string | URL | Request,
+    ): Promise<Response> => {
+      const url = requestUrl(input);
+      if (url.includes("api.routescan.io")) {
+        return new Response("forbidden", { status: 403 });
+      }
+      throw new Error(`unexpected url ${url}`);
+    };
+    const history = new NativeHistory({
+      fetch: fetchMock,
+      mcpCallTool: async () =>
+        mcpRawResponse({
+          ok: false,
+          status: "0",
+          message: "rate limit exceeded",
+          result: "",
+        }),
+      mcpMinIntervalMs: 0,
+      routescanMinIntervalMs: 0,
+    });
+    const result = await history.walletNativeTransfers("avax", WALLET, []);
+    expect(result.sources).toEqual([]);
+    expect(result.transfers).toEqual([]);
+    expect(result.internalComplete).toBe(false);
+    const joined = result.errors.join("\n");
+    expect(joined).toContain("etherscan-mcp:");
+    expect(joined).toContain("rate limit exceeded");
+    expect(joined).toContain("routescan:");
+  });
+
+  test("Routescan error envelope with empty-string result is not an empty success", async () => {
+    const fetchMock = async (
+      input: string | URL | Request,
+    ): Promise<Response> => {
+      const url = requestUrl(input);
+      if (url.includes("api.routescan.io")) {
+        return jsonResponse({
+          status: "0",
+          message: "rate limit exceeded",
+          result: "",
+        });
+      }
+      throw new Error(`unexpected url ${url}`);
+    };
+    const history = new NativeHistory({
+      fetch: fetchMock,
+      mcpCallTool: async () => ({
+        ok: false,
+        status: "0",
+        message: "MCP unavailable",
+        result: null,
+      }),
+      mcpMinIntervalMs: 0,
+      routescanMinIntervalMs: 0,
+    });
+    const result = await history.walletNativeTransfers("avax", WALLET, []);
+    expect(result.sources).toEqual([]);
+    expect(result.transfers).toEqual([]);
+    expect(result.internalComplete).toBe(false);
+    const joined = result.errors.join("\n");
+    expect(joined).toContain("routescan:");
+    expect(joined).toContain("rate limit exceeded");
+  });
+
+  test("string errCode 0 is not treated as an error", async () => {
+    const history = new NativeHistory({
+      fetch: async () => {
+        throw new Error("should not be called");
+      },
+      mcpCallTool: async () =>
+        mcpRawResponse({
+          ok: true,
+          status: "1",
+          message: "OK",
+          result: [
+            flatRow({
+              hash: txHash(20),
+              from: OTHER,
+              to: WALLET,
+              value: "7",
+              errCode: "0",
+            }),
+          ],
+        }),
+      mcpMinIntervalMs: 0,
+    });
+    const result = await history.walletNativeTransfers("eth", WALLET, []);
+    expect(result.transfers).toHaveLength(1);
+    expect(result.transfers[0]?.isError).toBe(false);
+    expect(result.internalComplete).toBe(true);
   });
 });
 
@@ -555,7 +660,8 @@ describe("NativeHistory public RPC tx.value", () => {
       [hashes[1]!, rpcResult(hashes[1]!, { value: "0xde0b6b3a7640000", blockNumber: "0x10" })],
       [hashes[2]!, rpcResult(hashes[2]!, { value: "0x10", blockNumber: "0x11" })],
     ]);
-    const batches: Array<Array<{ id: number; params: [string] }>> = [];
+    const txBatches: Array<Array<{ id: number; params: [string] }>> = [];
+    const receiptBatches: Array<Array<{ id: number; params: [string] }>> = [];
     const fetchMock = async (
       input: string | URL | Request,
       init?: RequestInit,
@@ -568,7 +674,20 @@ describe("NativeHistory public RPC tx.value", () => {
         method: string;
         params: [string];
       }>;
-      batches.push(body);
+      if (body.every((req) => req.method === "eth_getTransactionReceipt")) {
+        receiptBatches.push(body.map(({ id, params }) => ({ id, params })));
+        return jsonResponse(
+          body.slice().reverse().map((req) => ({
+            jsonrpc: "2.0",
+            id: req.id,
+            result: { status: "0x1" },
+          })),
+        );
+      }
+      expect(body.every((req) => req.method === "eth_getTransactionByHash")).toBe(
+        true,
+      );
+      txBatches.push(body.map(({ id, params }) => ({ id, params })));
       const response = body
         .slice()
         .reverse()
@@ -597,10 +716,16 @@ describe("NativeHistory public RPC tx.value", () => {
     });
 
     const result = await history.walletNativeTransfers("eth", WALLET, hints);
-    expect(batches).toHaveLength(2);
-    expect(batches[0]).toHaveLength(2);
-    expect(batches[1]).toHaveLength(1);
+    expect(txBatches).toHaveLength(2);
+    expect(txBatches[0]).toHaveLength(2);
+    expect(txBatches[1]).toHaveLength(1);
+    expect(receiptBatches).toHaveLength(2);
+    expect(receiptBatches[0]).toHaveLength(1);
+    expect(receiptBatches[0]![0]!.params).toEqual([hashes[1]!]);
+    expect(receiptBatches[1]).toHaveLength(1);
+    expect(receiptBatches[1]![0]!.params).toEqual([hashes[2]!]);
     expect(result.sources).toEqual(["etherscan-mcp", "rpc"]);
+    expect(result.internalComplete).toBe(true);
     expect(result.errors).toEqual([]);
     expect(result.transfers).toHaveLength(2);
 
@@ -637,7 +762,11 @@ describe("NativeHistory public RPC tx.value", () => {
         body.map((req) => ({
           jsonrpc: "2.0",
           id: req.id,
-          result: rpcResult(hash, { value: "0x2" }),
+          result:
+            (req as { method?: string }).method ===
+            "eth_getTransactionReceipt"
+              ? { status: "0x1" }
+              : rpcResult(hash, { value: "0x2" }),
         })),
       );
     };
@@ -655,7 +784,7 @@ describe("NativeHistory public RPC tx.value", () => {
     const result = await history.walletNativeTransfers("eth", WALLET, [
       { txHash: parseTxHash(hash, "eth"), blockTimestamp: 1700000200 },
     ]);
-    expect(calls).toBe(2);
+    expect(calls).toBe(3);
     expect(result.sources).toEqual(["etherscan-mcp", "rpc"]);
     expect(result.errors).toEqual([]);
     expect(result.transfers).toHaveLength(1);
@@ -669,7 +798,19 @@ describe("NativeHistory public RPC tx.value", () => {
       init?: RequestInit,
     ): Promise<Response> => {
       expect(requestUrl(input)).toBe("https://ethereum-rpc.publicnode.com");
-      const body = JSON.parse(String(init?.body)) as Array<{ id: number }>;
+      const body = JSON.parse(String(init?.body)) as Array<{
+        id: number;
+        method: string;
+      }>;
+      if (body[0]?.method === "eth_getTransactionReceipt") {
+        return jsonResponse(
+          body.map((req) => ({
+            jsonrpc: "2.0",
+            id: req.id,
+            result: { status: "0x1" },
+          })),
+        );
+      }
       return jsonResponse([
         { jsonrpc: "2.0", id: body[0]!.id, result: null },
         {
@@ -717,12 +858,18 @@ describe("NativeHistory public RPC tx.value", () => {
       init?: RequestInit,
     ): Promise<Response> => {
       expect(requestUrl(input)).toBe("https://ethereum-rpc.publicnode.com");
-      const body = JSON.parse(String(init?.body)) as Array<{ id: number }>;
+      const body = JSON.parse(String(init?.body)) as Array<{
+        id: number;
+        method: string;
+      }>;
       return jsonResponse(
         body.map((req) => ({
           jsonrpc: "2.0",
           id: req.id,
-          result: rpcResult(hash, { value: "0x7" }),
+          result:
+            req.method === "eth_getTransactionReceipt"
+              ? { status: "0x1" }
+              : rpcResult(hash, { value: "0x7" }),
         })),
       );
     };
@@ -748,6 +895,90 @@ describe("NativeHistory public RPC tx.value", () => {
     expect(result.sources).toEqual(["etherscan-mcp", "rpc"]);
   });
 
+  test("drops tx.value transfer when receipt status is 0x0 and records warning", async () => {
+    const hash = txHash(0xe1);
+    const fetchMock = async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ): Promise<Response> => {
+      expect(requestUrl(input)).toBe("https://ethereum-rpc.publicnode.com");
+      const body = JSON.parse(String(init?.body)) as Array<{
+        id: number;
+        method: string;
+      }>;
+      return jsonResponse(
+        body.map((req) => ({
+          jsonrpc: "2.0",
+          id: req.id,
+          result:
+            req.method === "eth_getTransactionReceipt"
+              ? { status: "0x0" }
+              : rpcResult(hash, { value: "0x5" }),
+        })),
+      );
+    };
+    const history = new NativeHistory({
+      fetch: fetchMock,
+      mcpCallTool: async () => ({
+        ok: true,
+        status: "1",
+        message: "OK",
+        result: [],
+      }),
+      mcpMinIntervalMs: 0,
+      rpcMinIntervalMs: 0,
+    });
+    const result = await history.walletNativeTransfers("eth", WALLET, [
+      { txHash: parseTxHash(hash, "eth"), blockTimestamp: 1700000500 },
+    ]);
+    expect(result.transfers).toEqual([]);
+    expect(result.sources).toEqual(["etherscan-mcp", "rpc"]);
+    expect(result.errors).toEqual(["rpc reverted tx: 1"]);
+    expect(result.internalComplete).toBe(true);
+  });
+
+  test("drops tx.value transfer and records warning when receipt batch fails", async () => {
+    const hash = txHash(0xe2);
+    const fetchMock = async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ): Promise<Response> => {
+      expect(requestUrl(input)).toBe("https://ethereum-rpc.publicnode.com");
+      const body = JSON.parse(String(init?.body)) as Array<{
+        id: number;
+        method: string;
+      }>;
+      if (body[0]?.method === "eth_getTransactionReceipt") {
+        return new Response("bad request", { status: 400 });
+      }
+      return jsonResponse(
+        body.map((req) => ({
+          jsonrpc: "2.0",
+          id: req.id,
+          result: rpcResult(hash, { value: "0x5" }),
+        })),
+      );
+    };
+    const history = new NativeHistory({
+      fetch: fetchMock,
+      mcpCallTool: async () => ({
+        ok: true,
+        status: "1",
+        message: "OK",
+        result: [],
+      }),
+      mcpMinIntervalMs: 0,
+      rpcMinIntervalMs: 0,
+    });
+    const result = await history.walletNativeTransfers("eth", WALLET, [
+      { txHash: parseTxHash(hash, "eth"), blockTimestamp: 1700000600 },
+    ]);
+    expect(result.transfers).toEqual([]);
+    expect(
+      result.errors.some((e) => e.startsWith("rpc receipt unavailable: 1")),
+    ).toBe(true);
+  });
+
   test("Solana returns empty with no errors and no transport calls", async () => {
     let called = false;
     const solWallet = parseAddress(
@@ -765,7 +996,12 @@ describe("NativeHistory public RPC tx.value", () => {
       solWallet,
       [{ txHash: "5".repeat(88) as TxHash, blockTimestamp: 1 }],
     );
-    expect(result).toEqual({ transfers: [], sources: [], errors: [] });
+    expect(result).toEqual({
+      transfers: [],
+      sources: [],
+      errors: [],
+      internalComplete: true,
+    });
     expect(called).toBe(false);
   });
 
@@ -789,6 +1025,7 @@ describe("NativeHistory public RPC tx.value", () => {
       transfers: [],
       sources: ["etherscan-mcp"],
       errors: [],
+      internalComplete: true,
     });
     expect(called).toBe(false);
   });

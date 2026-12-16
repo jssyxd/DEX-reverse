@@ -158,7 +158,8 @@ describe("store", () => {
 
     const paired = store.listTrades("eth", WALLET);
     expect(paired[0]?.pairing).toBe("paired");
-    expect(paired[0]?.volumeUsd).toBe(1);
+    // Volume comes from the stored trade row, never from leg USD values.
+    expect(paired[0]?.volumeUsd).toBeNull();
 
     const partial = store.listTrades("eth", OTHER);
     expect(partial[0]?.pairing).toBe("partial");

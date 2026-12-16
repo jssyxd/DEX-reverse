@@ -339,7 +339,6 @@ export function openPriceDb(path: string, options?: { maxAgeSec?: number }): Sql
   let candidate: Database | null = null;
   try {
     candidate = new Database(path, { readonly: true });
-    candidate.query("SELECT 1 FROM prices LIMIT 1").get();
   } catch (error) {
     if (candidate !== null) {
       try {
@@ -355,6 +354,19 @@ export function openPriceDb(path: string, options?: { maxAgeSec?: number }): Sql
     throw new Error(`price db not found or unreadable: ${path}`);
   }
   const db: Database = candidate;
+  try {
+    db.query("SELECT asset, ts, close FROM prices LIMIT 1").get();
+  } catch (error) {
+    try {
+      db.close();
+    } catch {
+      // Nothing more to release.
+    }
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(
+      `price db ${path} missing prices(asset, ts, close) schema: ${reason}`,
+    );
+  }
   let closed = false;
 
   function queryPrice(asset: string, tsSec: number, maxAgeSec: number): number | null {
@@ -403,6 +415,7 @@ interface WorkLeg {
   usdValue: number | null;
   originalUsd: number | null;
   addedNative: boolean;
+  replacedNative: boolean;
 }
 
 function toWorkLeg(leg: LegRow): WorkLeg {
@@ -415,6 +428,7 @@ function toWorkLeg(leg: LegRow): WorkLeg {
     usdValue: leg.usdValue,
     originalUsd: leg.usdValue,
     addedNative: false,
+    replacedNative: false,
   };
 }
 
@@ -440,20 +454,6 @@ function sideTotals(legs: WorkLeg[], direction: "in" | "out"): SideTotals {
     allPriced,
     sum: allPriced && Number.isFinite(sum) ? sum : null,
   };
-}
-
-function readStoredVolume(store: Store, trade: TradeRecord): number | null {
-  try {
-    const row = store.db
-      .query<{ volume_usd: number | null }, [Network, string, string]>(
-        "SELECT volume_usd FROM trades WHERE network = ? AND wallet = ? AND tx_hash = ?",
-      )
-      .get(trade.network, trade.wallet, trade.txHash);
-    if (row) return row.volume_usd;
-  } catch {
-    // Fall back to the view the store handed us.
-  }
-  return trade.volumeUsd;
 }
 
 function compareLegs(a: WorkLeg, b: WorkLeg): number {
@@ -482,62 +482,80 @@ function toEnrichedLeg(leg: WorkLeg): EnrichedLeg {
 }
 
 function enrichOneTrade(
-  store: Store,
   trade: TradeRecord,
   options: EnrichOptions,
   nativeByTx: Map<string, NativeTransfer[]>,
   maxAgeSec: number,
+  storedVolume: number | null,
 ): {
   record: EnrichedTradeRecord;
   legsToUpsert: WorkLeg[];
   legChanges: number;
   tradeChanged: boolean;
   labelToWrite: string | null;
+  volumeToWrite: number | null;
 } {
   const network = options.network;
   const wallet = options.wallet;
   const legs: WorkLeg[] = trade.legs.map(toWorkLeg);
 
+  let nativeChanged = false;
   const hasTokenLeg = trade.legs.some((leg) => leg.token !== null);
   if (hasTokenLeg) {
     const transfers = nativeByTx.get(addrKey(trade.txHash)) ?? [];
     let nativeIn = 0n;
     let nativeOut = 0n;
+    let validTransfers = 0;
     for (const transfer of transfers) {
       if (transfer.network !== network) continue;
       if (addrKey(transfer.wallet) !== addrKey(wallet)) continue;
       if (addrKey(transfer.txHash) !== addrKey(trade.txHash)) continue;
       if (transfer.isError === true) continue;
       if (transfer.valueBaseUnits <= 0n) continue;
+      validTransfers += 1;
       if (addrKey(transfer.from) === addrKey(wallet)) nativeOut += transfer.valueBaseUnits;
       if (addrKey(transfer.to) === addrKey(wallet)) nativeIn += transfer.valueBaseUnits;
     }
-    const cancelled = nativeIn > 0n && nativeIn === nativeOut;
-    if (!cancelled) {
-      const native = NATIVE_ASSETS[network];
-      for (const [direction, sum] of [
-        ["in", nativeIn],
-        ["out", nativeOut],
-      ] as const) {
-        if (sum <= 0n) continue;
-        const existing = legs.some(
-          (leg) => leg.token === null && leg.direction === direction,
-        );
-        if (existing) continue;
-        legs.push({
-          direction,
-          token: null,
-          symbol: native.symbol,
-          decimals: native.decimals,
-          amountBaseUnits: sum,
-          usdValue: null,
-          originalUsd: null,
-          addedNative: true,
-        });
+    if (validTransfers > 0) {
+      const cancelled = nativeIn > 0n && nativeIn === nativeOut;
+      if (!cancelled) {
+        const native = NATIVE_ASSETS[network];
+        for (const [direction, sum] of [
+          ["in", nativeIn],
+          ["out", nativeOut],
+        ] as const) {
+          if (sum <= 0n) continue;
+          const existing = legs.find(
+            (leg) => leg.token === null && leg.direction === direction,
+          );
+          if (existing) {
+            if (existing.amountBaseUnits !== sum) {
+              existing.amountBaseUnits = sum;
+              existing.symbol = native.symbol;
+              existing.decimals = native.decimals;
+              existing.usdValue = null;
+              existing.originalUsd = null;
+              existing.replacedNative = true;
+              nativeChanged = true;
+            }
+            continue;
+          }
+          legs.push({
+            direction,
+            token: null,
+            symbol: native.symbol,
+            decimals: native.decimals,
+            amountBaseUnits: sum,
+            usdValue: null,
+            originalUsd: null,
+            addedNative: true,
+            replacedNative: false,
+          });
+          nativeChanged = true;
+        }
       }
     }
   }
-
   const hasIn = legs.some((leg) => leg.direction === "in");
   const hasOut = legs.some((leg) => leg.direction === "out");
   const pairing: Pairing = hasIn && hasOut ? "paired" : hasIn || hasOut ? "partial" : "unknown";
@@ -599,14 +617,27 @@ function enrichOneTrade(
   }
 
   // Volume: all-or-none on one side, preserving existing source volume.
+  // A stored non-null volume is replaced only when a derived native leg
+  // changed and a fresh computed volume exists (the old value may be stale
+  // enrichment output; source volumes are never overwritten otherwise).
   const outTotals = sideTotals(legs, "out");
   const inTotals = sideTotals(legs, "in");
   const computedVolume = action === "wrap_unwrap" ? null : (outTotals.sum ?? inTotals.sum);
-  const storedVolume = readStoredVolume(store, trade);
-  const volumeUsd = storedVolume !== null ? storedVolume : computedVolume;
+  let volumeUsd = storedVolume !== null ? storedVolume : computedVolume;
+  let replaceVolume = false;
+  if (
+    nativeChanged &&
+    computedVolume !== null &&
+    storedVolume !== null &&
+    computedVolume !== storedVolume
+  ) {
+    volumeUsd = computedVolume;
+    replaceVolume = true;
+  }
 
-  // Side: only for swaps, quote vs non-quote.
-  let side: "buy" | "sell" | null = null;
+  // Side: only for swaps, quote vs non-quote. A pre-existing source side
+  // wins; both quote conditions true means the direction is ambiguous.
+  let derivedSide: "buy" | "sell" | null = null;
   if (action === "swap" && legs.every((leg) => leg.decimals > 0)) {
     const isQuote = (leg: WorkLeg): boolean => {
       if (isStableToken(network, leg.token)) return true;
@@ -617,10 +648,10 @@ function enrichOneTrade(
     const outQuote = outTotals.legs.some(isQuote);
     const inNonQuote = inTotals.legs.some((leg) => !isQuote(leg));
     const outNonQuote = outTotals.legs.some((leg) => !isQuote(leg));
-    if (inQuote && outNonQuote) side = "buy";
-    else if (outQuote && inNonQuote) side = "sell";
+    if (inQuote && outNonQuote && !(outQuote && inNonQuote)) derivedSide = "buy";
+    else if (outQuote && inNonQuote && !(inQuote && outNonQuote)) derivedSide = "sell";
   }
-
+  const side: "buy" | "sell" | null = trade.side ?? derivedSide;
   // Fee USD from the native asset price when the source did not provide one.
   let feeUsd: number | null = trade.feeUsd;
   if (feeUsd === null && trade.feeNative !== null) {
@@ -643,12 +674,15 @@ function enrichOneTrade(
   const isSelector = rawMethod !== null && SELECTOR.test(rawMethod);
   const labelToWrite = isSelector && methodLabel !== null ? methodLabel : null;
 
-  // Leg changes: native legs added, or a null USD filled.
+  // Leg changes: native legs added/replaced, or a null USD filled.
   const legsToUpsert: WorkLeg[] = [];
   let legChanges = 0;
   for (const leg of legs) {
     const usdFilled = leg.originalUsd === null && leg.usdValue !== null;
     if (leg.addedNative) {
+      legChanges += 1;
+      legsToUpsert.push(leg);
+    } else if (leg.replacedNative) {
       legChanges += 1;
       legsToUpsert.push(leg);
     } else if (usdFilled) {
@@ -661,10 +695,12 @@ function enrichOneTrade(
     labelToWrite !== null && (rawMethod === null || rawMethod !== labelToWrite);
   const tradeChanged =
     legChanges > 0 ||
-    (trade.side === null && side !== null) ||
+    trade.side !== side ||
     (trade.feeUsd === null && feeUsd !== null) ||
     (storedVolume === null && volumeUsd !== null) ||
+    replaceVolume ||
     methodChanged;
+  const volumeToWrite = replaceVolume ? volumeUsd : null;
 
   legs.sort(compareLegs);
   const record: EnrichedTradeRecord = {
@@ -692,6 +728,7 @@ function enrichOneTrade(
     legChanges,
     tradeChanged,
     labelToWrite,
+    volumeToWrite,
   };
 }
 
@@ -713,28 +750,62 @@ export function enrichWallet(store: Store, options: EnrichOptions): EnrichResult
     options.untilSec,
   );
 
+  // One query for all raw stored volumes in the same window; enrichment then
+  // never issues a per-trade SELECT.
+  const storedVolumes = new Map<string, number | null>();
+  const volumeRows = store.db
+    .query<
+      { tx_hash: string; volume_usd: number | null },
+      [Network, string, number, number]
+    >(
+      `SELECT tx_hash, volume_usd FROM trades
+       WHERE network = ? AND wallet = ? AND block_timestamp >= ? AND block_timestamp <= ?`,
+    )
+    .all(options.network, options.wallet, options.sinceSec, options.untilSec);
+  for (const row of volumeRows) storedVolumes.set(row.tx_hash, row.volume_usd);
+
   const records: EnrichedTradeRecord[] = [];
   let updatedTrades = 0;
   let updatedLegs = 0;
 
   for (const trade of trades) {
-    const enriched = enrichOneTrade(store, trade, options, nativeByTx, maxAgeSec);
+    const storedVolume = storedVolumes.has(trade.txHash)
+      ? storedVolumes.get(trade.txHash)!
+      : trade.volumeUsd;
+    const enriched = enrichOneTrade(
+      trade,
+      options,
+      nativeByTx,
+      maxAgeSec,
+      storedVolume,
+    );
     records.push(enriched.record);
 
     if (!persist) continue;
 
     for (const leg of enriched.legsToUpsert) {
-      store.upsertLeg({
-        network: trade.network,
-        wallet: trade.wallet,
-        txHash: trade.txHash,
-        direction: leg.direction,
-        token: leg.token,
-        symbol: leg.symbol,
-        decimals: leg.decimals,
-        amountBaseUnits: leg.amountBaseUnits,
-        usdValue: leg.usdValue,
-      });
+      if (leg.replacedNative) {
+        store.replaceNativeLeg(
+          trade.network,
+          trade.wallet,
+          trade.txHash,
+          leg.direction,
+          leg.amountBaseUnits,
+          leg.usdValue,
+        );
+      } else {
+        store.upsertLeg({
+          network: trade.network,
+          wallet: trade.wallet,
+          txHash: trade.txHash,
+          direction: leg.direction,
+          token: leg.token,
+          symbol: leg.symbol,
+          decimals: leg.decimals,
+          amountBaseUnits: leg.amountBaseUnits,
+          usdValue: leg.usdValue,
+        });
+      }
     }
 
     store.upsertTrade({
@@ -754,6 +825,15 @@ export function enrichWallet(store: Store, options: EnrichOptions): EnrichResult
       volumeUsd: enriched.record.volumeUsd,
       side: enriched.record.side,
     });
+
+    if (enriched.volumeToWrite !== null) {
+      store.setTradeVolume(
+        trade.network,
+        trade.wallet,
+        trade.txHash,
+        enriched.volumeToWrite,
+      );
+    }
 
     if (enriched.labelToWrite !== null) {
       store.setTradeMethod(

@@ -407,7 +407,10 @@ describe("flow pricing in fetchWalletWindow", () => {
 
     expect(calls).toBe(0);
     expect(store.listLegs(NETWORK, WALLET)[0]?.usdValue).toBeCloseTo(6);
-    expect(store.listTrades(NETWORK, WALLET)[0]?.volumeUsd).toBeCloseTo(6);
+    // History stores leg facts only; volume_usd is derived by enrichment, so the
+    // store view is null until enrichment persists it (no leg-derived fallback).
+    expect(store.listTrades(NETWORK, WALLET)[0]).toBeDefined();
+    expect(store.listTrades(NETWORK, WALLET)[0]?.volumeUsd).toBeNull();
     store.close();
   });
 

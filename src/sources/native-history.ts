@@ -56,6 +56,12 @@ export interface NativeHistoryResult {
   sources: string[];
   /** Non-fatal provider errors encountered while trying the ladder. */
   errors: string[];
+  /**
+   * True when one internal provider (V2/MCP/Blockscout/Routescan) returned a
+   * complete stream (including a legitimate empty stream), or when Solana
+   * returned its empty result. False when every internal provider failed.
+   */
+  internalComplete: boolean;
 }
 
 export interface NativeHistoryOptions {
@@ -69,6 +75,8 @@ export interface NativeHistoryOptions {
   mcpMinIntervalMs?: number;
   v2MinIntervalMs?: number;
   rpcMinIntervalMs?: number;
+  blockscoutMinIntervalMs?: number;
+  routescanMinIntervalMs?: number;
   /** Max pages per provider wallet stream; default 50. */
   maxPages?: number;
   /** Max batched RPC tx-hash calls; default 20. */
@@ -95,6 +103,8 @@ interface SlotClock {
 const v2Slot: SlotClock = { nextAt: 0 };
 const mcpSlot: SlotClock = { nextAt: 0 };
 const rpcSlot: SlotClock = { nextAt: 0 };
+const blockscoutSlot: SlotClock = { nextAt: 0 };
+const routescanSlot: SlotClock = { nextAt: 0 };
 
 function sleep(ms: number): Promise<void> {
   const { promise, resolve } = Promise.withResolvers<void>();
@@ -111,7 +121,9 @@ async function waitForSlot(slot: SlotClock, minIntervalMs: number): Promise<void
 }
 
 function envInterval(name: string, fallback: number): number {
-  const raw = Number(process.env[name]);
+  const text = process.env[name];
+  if (text === undefined || text.trim() === "") return fallback;
+  const raw = Number(text);
   return Number.isFinite(raw) && raw >= 0 ? raw : fallback;
 }
 
@@ -149,6 +161,20 @@ function detailText(...values: unknown[]): string {
 
 function isRateLimitText(text: string): boolean {
   return /rate limit|max calls|too many|overloaded/i.test(text);
+}
+
+function isNoRecordsText(text: string): boolean {
+  return /no .* found/i.test(text);
+}
+
+function isErrorEnvelopeText(text: string): boolean {
+  return (
+    isRateLimitText(text) ||
+    isHourlyCapText(text) ||
+    /not supported|unsupported|invalid|error|failed|forbidden|unauthori[sz]ed|denied|notok/i.test(
+      text,
+    )
+  );
 }
 
 function isHourlyCapText(text: string): boolean {
@@ -252,7 +278,7 @@ function parseFlatInternalRow(
   const errCode = record.errCode;
   const hasErrCode =
     typeof errCode === "string"
-      ? errCode.trim() !== ""
+      ? errCode.trim() !== "" && errCode.trim() !== "0"
       : typeof errCode === "number"
         ? errCode !== 0
         : errCode !== null && errCode !== undefined;
@@ -445,12 +471,30 @@ function nextFlatState(
 
 function isMcpNoRecords(body: Record<string, unknown>): boolean {
   const result = body.result;
+  const message = detailText(body.message, body.error);
+  if (isErrorEnvelopeText(message)) return false;
+  const status =
+    body.status === undefined || body.status === null
+      ? undefined
+      : String(body.status);
   if (Array.isArray(result)) return result.length === 0;
   if (typeof result === "string") {
-    return /no .* found/i.test(result) || result.trim() === "";
+    if (isNoRecordsText(result)) return true;
+    if (result.trim() !== "") return isNoRecordsText(message);
+    // Empty result string only counts as no-records when the envelope is not
+    // an error: ok must not be false and no error message was seen above.
+    if (body.ok === false) return false;
+    if (isErrorEnvelopeText(result)) return false;
+    if (status === "0") {
+      return (
+        message.trim() === "" ||
+        /^ok$/i.test(message.trim()) ||
+        isNoRecordsText(message)
+      );
+    }
+    return true;
   }
-  const message = detailText(body.message, body.error);
-  return /no .* found/i.test(message);
+  return isNoRecordsText(message);
 }
 
 function extractMcpEnvelope(raw: unknown): Record<string, unknown> {
@@ -566,16 +610,16 @@ function extractMcpRows(
       429,
     );
   }
+  if (isRateLimitText(message)) {
+    throw new SourceError(
+      "etherscan-mcp",
+      message || "Etherscan MCP rate limit",
+      true,
+      429,
+    );
+  }
   if (ok === false || status === "0") {
     if (isMcpNoRecords(body)) return [];
-    if (isRateLimitText(message)) {
-      throw new SourceError(
-        "etherscan-mcp",
-        message || "Etherscan MCP rate limit",
-        true,
-        429,
-      );
-    }
     throw new SourceError(
       "etherscan-mcp",
       message || "Etherscan MCP error",
@@ -584,11 +628,19 @@ function extractMcpRows(
   }
   if (Array.isArray(result)) return result;
   if (typeof result === "string") {
-    if (/no .* found/i.test(result) || result.trim() === "") return [];
+    if (isNoRecordsText(result)) return [];
+    if (result.trim() === "") {
+      if (isMcpNoRecords(body)) return [];
+      throw new SourceError(
+        "etherscan-mcp",
+        message || "Etherscan MCP error",
+        false,
+      );
+    }
     throw new SourceError("etherscan-mcp", result, false);
   }
   if (result === null || result === undefined) {
-    if (/no .* found/i.test(message)) return [];
+    if (isMcpNoRecords(body)) return [];
   }
   throw new SourceError(
     "etherscan-mcp",
@@ -617,17 +669,28 @@ function extractRoutescanRows(envelope: unknown): unknown[] {
   );
 
   if (status === "0") {
-    if (typeof result === "string") {
-      if (/no .* found/i.test(result) || result.trim() === "") return [];
-      if (isRateLimitText(result)) {
-        throw new SourceError("routescan", result, true, 429);
-      }
-      throw new SourceError("routescan", result, false);
-    }
-    if (Array.isArray(result) && result.length === 0) return [];
-    if (/no .* found/i.test(message)) return [];
     if (isRateLimitText(message)) {
       throw new SourceError("routescan", message, true, 429);
+    }
+    if (typeof result === "string") {
+      if (isNoRecordsText(result)) return [];
+      if (result.trim() === "") {
+        if (isErrorEnvelopeText(message)) {
+          throw new SourceError("routescan", message, false);
+        }
+        return [];
+      }
+      throw new SourceError("routescan", result || message, false);
+    }
+    if (Array.isArray(result) && result.length === 0) {
+      if (isErrorEnvelopeText(message) && !isNoRecordsText(message)) {
+        throw new SourceError("routescan", message, false);
+      }
+      return [];
+    }
+    if (isNoRecordsText(message)) return [];
+    if (isErrorEnvelopeText(message)) {
+      throw new SourceError("routescan", message, false);
     }
     throw new SourceError(
       "routescan",
@@ -637,9 +700,15 @@ function extractRoutescanRows(envelope: unknown): unknown[] {
   }
   if (Array.isArray(result)) return result;
   if (typeof result === "string") {
-    if (/no .* found/i.test(result) || result.trim() === "") return [];
-    if (isRateLimitText(result)) {
-      throw new SourceError("routescan", result, true, 429);
+    if (isNoRecordsText(result)) return [];
+    if (isRateLimitText(message)) {
+      throw new SourceError("routescan", message, true, 429);
+    }
+    if (result.trim() === "") {
+      if (isErrorEnvelopeText(message)) {
+        throw new SourceError("routescan", message, false);
+      }
+      return [];
     }
     throw new SourceError("routescan", result, false);
   }
@@ -757,6 +826,23 @@ function parseRpcTxResult(
   };
 }
 
+function mapBatchResults(
+  items: Record<string, unknown>[],
+  expectedCount: number,
+): Map<number, Record<string, unknown>> {
+  const byId = new Map<number, Record<string, unknown>>();
+  for (const item of items) {
+    const rawId = item.id;
+    let id: number | null = null;
+    if (typeof rawId === "number" && Number.isInteger(rawId)) id = rawId;
+    else if (typeof rawId === "string" && /^\d+$/.test(rawId)) id = Number(rawId);
+    if (id !== null && id >= 0 && id < expectedCount && !byId.has(id)) {
+      byId.set(id, item);
+    }
+  }
+  return byId;
+}
+
 // ---------------------------------------------------------------------------
 // The fetcher class.
 // ---------------------------------------------------------------------------
@@ -772,6 +858,8 @@ export class NativeHistory {
   private readonly mcpMinIntervalMs: number;
   private readonly v2MinIntervalMs: number;
   private readonly rpcMinIntervalMs: number;
+  private readonly blockscoutMinIntervalMs: number;
+  private readonly routescanMinIntervalMs: number;
   private readonly maxPages: number;
   private readonly rpcBatchSize: number;
 
@@ -799,6 +887,12 @@ export class NativeHistory {
     this.rpcMinIntervalMs =
       options.rpcMinIntervalMs ??
       envInterval("NATIVE_RPC_MIN_INTERVAL_MS", DEFAULT_RPC_INTERVAL_MS);
+    this.blockscoutMinIntervalMs =
+      options.blockscoutMinIntervalMs ??
+      envInterval("BLOCKSCOUT_MIN_INTERVAL_MS", DEFAULT_INTERVAL_MS);
+    this.routescanMinIntervalMs =
+      options.routescanMinIntervalMs ??
+      envInterval("ROUTESCAN_MIN_INTERVAL_MS", DEFAULT_INTERVAL_MS);
     const maxPages = options.maxPages ?? DEFAULT_MAX_PAGES;
     this.maxPages =
       Number.isFinite(maxPages) && maxPages >= 1
@@ -1088,6 +1182,7 @@ export class NativeHistory {
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
+        await waitForSlot(blockscoutSlot, this.blockscoutMinIntervalMs);
         const response = await this.fetchFn(url, {
           headers: { accept: "application/json" },
           signal: AbortSignal.timeout(30_000),
@@ -1214,6 +1309,7 @@ export class NativeHistory {
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
+        await waitForSlot(routescanSlot, this.routescanMinIntervalMs);
         const response = await this.fetchFn(url, {
           headers: { accept: "application/json" },
           signal: AbortSignal.timeout(30_000),
@@ -1281,14 +1377,15 @@ export class NativeHistory {
 
   private async fetchRpcBatch(
     url: string,
-    chunk: TxHint[],
+    method: string,
+    paramsList: unknown[][],
   ): Promise<Record<string, unknown>[]> {
     const body = JSON.stringify(
-      chunk.map((hint, index) => ({
+      paramsList.map((params, index) => ({
         jsonrpc: "2.0",
         id: index,
-        method: "eth_getTransactionByHash",
-        params: [hint.txHash],
+        method,
+        params,
       })),
     );
     let lastError: unknown = null;
@@ -1370,28 +1467,19 @@ export class NativeHistory {
       const chunk = txHints.slice(start, start + this.rpcBatchSize);
       let responseItems: Record<string, unknown>[];
       try {
-        responseItems = await this.fetchRpcBatch(url, chunk);
+        responseItems = await this.fetchRpcBatch(
+          url,
+          "eth_getTransactionByHash",
+          chunk.map((hint) => [hint.txHash]),
+        );
       } catch (error) {
         errors.push(providerError("rpc", error));
         continue;
       }
       answered = true;
-      const itemsById = new Map<number, Record<string, unknown>>();
-      for (const item of responseItems) {
-        const id = item.id;
-        let idNumber: number | null = null;
-        if (typeof id === "number" && Number.isInteger(id)) idNumber = id;
-        else if (typeof id === "string" && /^\d+$/.test(id)) idNumber = Number(id);
-        if (
-          idNumber !== null &&
-          idNumber >= 0 &&
-          idNumber < chunk.length &&
-          !itemsById.has(idNumber)
-        ) {
-          itemsById.set(idNumber, item);
-        }
-      }
+      const itemsById = mapBatchResults(responseItems, chunk.length);
       let notFound = 0;
+      const candidates: NativeTransferTick[] = [];
       for (let index = 0; index < chunk.length; index++) {
         const hint = chunk[index]!;
         const item = itemsById.get(index);
@@ -1422,11 +1510,54 @@ export class NativeHistory {
           notFound++;
           continue;
         }
-        if (tick.valueBaseUnits > 0n) transfers.push(tick);
+        if (tick.valueBaseUnits > 0n) candidates.push(tick);
       }
       if (notFound > 0) {
         errors.push(`rpc tx not found: ${notFound}`);
       }
+      if (candidates.length === 0) continue;
+      // Only attach tx.value when the outer transaction actually executed:
+      // reverted txs still carry `value` in eth_getTransactionByHash. Batch
+      // receipts for the value > 0 subset and accept only status 0x1.
+      let receiptItems: Record<string, unknown>[] | null = null;
+      try {
+        receiptItems = await this.fetchRpcBatch(
+          url,
+          "eth_getTransactionReceipt",
+          candidates.map((tick) => [tick.txHash]),
+        );
+      } catch (error) {
+        errors.push(
+          `rpc receipt unavailable: ${candidates.length} (${errorMessage(error)})`,
+        );
+      }
+      if (receiptItems === null) continue;
+      const receiptsById = mapBatchResults(receiptItems, candidates.length);
+      let reverted = 0;
+      let unavailable = 0;
+      for (let index = 0; index < candidates.length; index++) {
+        const tick = candidates[index]!;
+        const item = receiptsById.get(index);
+        if (!item || (item.error !== undefined && item.error !== null)) {
+          unavailable++;
+          continue;
+        }
+        const result = item.result;
+        if (typeof result !== "object" || result === null) {
+          unavailable++;
+          continue;
+        }
+        const status = (result as Record<string, unknown>).status;
+        if (status === "0x1") {
+          transfers.push(tick);
+        } else if (status === "0x0") {
+          reverted++;
+        } else {
+          unavailable++;
+        }
+      }
+      if (reverted > 0) errors.push(`rpc reverted tx: ${reverted}`);
+      if (unavailable > 0) errors.push(`rpc receipt unavailable: ${unavailable}`);
     }
     return { transfers, answered };
   }
@@ -1445,7 +1576,7 @@ export class NativeHistory {
     txHints: TxHint[],
   ): Promise<NativeHistoryResult> {
     if (network === "solana") {
-      return { transfers: [], sources: [], errors: [] };
+      return { transfers: [], sources: [], errors: [], internalComplete: true };
     }
     const sources: string[] = [];
     const errors: string[] = [];
@@ -1518,6 +1649,8 @@ export class NativeHistory {
       seen.add(key);
       transfers.push(tick);
     }
-    return { transfers, sources, errors };
+    // Internal rows are executed calls / error-flagged frames as returned by
+    // the provider; their parent tx receipt status is not re-checked here.
+    return { transfers, sources, errors, internalComplete: internal !== null };
   }
 }

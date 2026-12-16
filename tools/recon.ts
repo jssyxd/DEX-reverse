@@ -9,6 +9,7 @@ import { dirname, join } from "node:path";
 import { BLOCKSCOUT_HOSTS, isNetwork, NETWORKS, type Network } from "../src/chains";
 import { candidateId, parseAddress } from "../src/domain/ids";
 import type { Address } from "../src/domain/types";
+import type { TradeRecord } from "../src/domain/types";
 import { discoverTiers, persistDiscoveredTrades } from "../src/recon/discover";
 import { discoverHolderTiers } from "../src/recon/holders";
 import {
@@ -658,17 +659,14 @@ function writeMethodCache(path: string, cache: Record<string, string>): void {
 }
 
 async function resolveMethodLabels(
-  store: Store,
-  network: Network,
   wallets: Address[],
-  sinceSec: number,
-  untilSec: number,
+  loadTrades: (wallet: Address) => TradeRecord[],
   cachePath: string,
 ): Promise<Map<string, string>> {
   const labels = new Map<string, string>();
   const selectors = new Set<string>();
   for (const wallet of wallets) {
-    for (const trade of store.listTradesInWindow(network, wallet, sinceSec, untilSec)) {
+    for (const trade of loadTrades(wallet)) {
       const method = trade.method;
       if (method !== null && METHOD_SELECTOR.test(method)) {
         selectors.add(method.toLowerCase());
@@ -749,6 +747,9 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
       : envPriceDb !== undefined && envPriceDb !== ""
         ? envPriceDb
         : undefined;
+  if (priceDbPath === undefined) {
+    throw new CliError("missing --price-db (or RECON_PRICE_DB)");
+  }
   const addresses = readAddressesFile(addressesFile, limit, offset);
 
   const nowSec = Math.floor(Date.now() / 1000);
@@ -760,9 +761,7 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
   const store = Store.open(dbPath);
   let prices: SqlitePriceLookup | undefined;
   try {
-    if (priceDbPath !== undefined) {
-      prices = openPriceDb(priceDbPath, { maxAgeSec: 1800 });
-    }
+    prices = openPriceDb(priceDbPath, { maxAgeSec: 1800 });
     const history = noNative ? null : new NativeHistory();
 
     const parsed = addresses.map((raw) => {
@@ -773,17 +772,28 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
       }
     });
 
+    const tradesCache = new Map<Address, TradeRecord[]>();
+    const loadTrades = (wallet: Address): TradeRecord[] => {
+      const cached = tradesCache.get(wallet);
+      if (cached !== undefined) return cached;
+      const trades = store.listTradesInWindow(
+        network,
+        wallet,
+        sinceSec,
+        untilSec,
+      );
+      tradesCache.set(wallet, trades);
+      return trades;
+    };
+
     let methodLabels: Map<string, string> | undefined;
     if (decodeMethods) {
       const wallets = parsed
         .map((entry) => entry.wallet)
         .filter((wallet): wallet is Address => wallet !== null);
       methodLabels = await resolveMethodLabels(
-        store,
-        network,
         wallets,
-        sinceSec,
-        untilSec,
+        loadTrades,
         methodCachePath,
       );
     }
@@ -811,16 +821,32 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
       const scope = `recon-enrich:${network}:${wallet}`;
       const priorText = store.getCursor(scope);
       let priorComplete = false;
+      let priorNoNative = false;
+      let priorSources: string[] = [];
+      let priorErrors: string[] = [];
       if (priorText !== null) {
         try {
-          const prior = JSON.parse(priorText) as { complete?: unknown };
-          priorComplete = prior?.complete === true;
+          const prior = JSON.parse(priorText) as Record<string, unknown> | null;
+          if (prior !== null && typeof prior === "object") {
+            priorComplete = prior.complete === true;
+            priorNoNative = prior.noNative === true;
+            if (Array.isArray(prior.sources)) {
+              priorSources = prior.sources.filter(
+                (value): value is string => typeof value === "string",
+              );
+            }
+            if (Array.isArray(prior.errors)) {
+              priorErrors = prior.errors.filter(
+                (value): value is string => typeof value === "string",
+              );
+            }
+          }
         } catch {
           priorComplete = false;
         }
       }
 
-      if (!force && priorComplete) {
+      if (!force && priorComplete && priorNoNative === noNative) {
         const result = enrichWallet(store, {
           network,
           wallet,
@@ -838,8 +864,8 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
           records: result.records.length,
           updatedTrades: 0,
           updatedLegs: 0,
-          sources: [],
-          errors: [],
+          sources: priorSources,
+          errors: priorErrors,
           complete: true,
           at: nowSec,
           skipped: true,
@@ -849,13 +875,9 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
 
       let sources: string[] = [];
       let errors: string[] = [];
+      let complete = true;
       try {
-        const trades = store.listTradesInWindow(
-          network,
-          wallet,
-          sinceSec,
-          untilSec,
-        );
+        const trades = loadTrades(wallet);
         const txHints: TxHint[] = [];
         const hintTs = new Map<string, number>();
         for (const trade of trades) {
@@ -871,6 +893,7 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
           const native = await history.walletNativeTransfers(network, wallet, txHints);
           sources = native.sources;
           errors = [...native.errors];
+          complete = native.internalComplete;
           for (const tick of native.transfers) {
             let blockTimestamp = tick.blockTimestamp;
             if (blockTimestamp === null) {
@@ -902,7 +925,6 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
           nativeTransfers,
         });
         allRecords.push(...result.records);
-        const complete = errors.length === 0;
         rows.push({
           network,
           wallet,
@@ -915,11 +937,12 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
           at: nowSec,
           skipped: false,
         });
-        if (!(priorComplete && !complete)) {
+        if (!(priorComplete && priorNoNative === noNative && !complete)) {
           store.setCursor(
             scope,
             JSON.stringify({
               complete,
+              noNative,
               at: nowSec,
               records: result.records.length,
               updatedTrades: result.updatedTrades,
@@ -943,11 +966,12 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
           at: nowSec,
           skipped: false,
         });
-        if (!priorComplete) {
+        if (!(priorComplete && priorNoNative === noNative)) {
           store.setCursor(
             scope,
             JSON.stringify({
               complete: false,
+              noNative,
               at: nowSec,
               records: 0,
               updatedTrades: 0,
@@ -977,7 +1001,7 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
       } catch {
         // Classification is best effort for log rendering; keep going.
       }
-      const trades = store.listTradesInWindow(network, wallet, sinceSec, untilSec);
+      const trades = loadTrades(wallet);
       const events = trades.length;
       const oldestTs = events > 0 ? trades[0]!.blockTimestamp : null;
       const newestTs = events > 0 ? trades[events - 1]!.blockTimestamp : null;

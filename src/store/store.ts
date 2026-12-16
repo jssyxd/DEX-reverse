@@ -305,6 +305,27 @@ export class Store {
     }));
   }
 
+  /**
+   * Replace the amount and USD of a derived native leg after a retry merged
+   * more native transfers for the transaction. Native legs have token = ''.
+   */
+  replaceNativeLeg(
+    network: Network,
+    wallet: Address,
+    txHash: TxHash,
+    direction: "in" | "out",
+    amountBaseUnits: bigint,
+    usdValue: number | null,
+  ): number {
+    const result = this.db
+      .query(
+        `UPDATE trade_legs SET amount_base_units = ?, usd_value = ?
+         WHERE network = ? AND wallet = ? AND tx_hash = ? AND direction = ? AND token = ''`,
+      )
+      .run(amountBaseUnits.toString(), usdValue, network, wallet, txHash, direction);
+    return result.changes;
+  }
+
   // ------------------------------------------------------------ transactions
 
   /**
@@ -349,7 +370,6 @@ export class Store {
       );
   }
 
-  /** Record which pool a trade happened in. */
   /** Overwrite the method label of one existing trade row (used by enrichment decoding). */
   setTradeMethod(network: Network, wallet: Address, txHash: TxHash, method: string): void {
     this.db
@@ -359,6 +379,25 @@ export class Store {
       .run(method, network, wallet, txHash);
   }
 
+  /**
+   * Overwrite the persisted USD volume of one trade row after enrichment
+   * corrected a derived native leg. Callers guard source-provided volumes.
+   */
+  setTradeVolume(
+    network: Network,
+    wallet: Address,
+    txHash: TxHash,
+    volumeUsd: number | null,
+  ): number {
+    const result = this.db
+      .query(
+        `UPDATE trades SET volume_usd = ? WHERE network = ? AND wallet = ? AND tx_hash = ?`,
+      )
+      .run(volumeUsd, network, wallet, txHash);
+    return result.changes;
+  }
+
+  /** Record which pool a trade happened in. */
   linkPool(
     network: Network,
     wallet: Address,
@@ -406,11 +445,6 @@ export class Store {
       const hasIn = txLegs.some((leg) => leg.direction === "in");
       const pairing: Pairing =
         hasOut && hasIn ? "paired" : hasOut || hasIn ? "partial" : "unknown";
-      const outLegs = txLegs.filter((leg) => leg.direction === "out");
-      const legVolume =
-        outLegs.length > 0 && outLegs.every((leg) => leg.usdValue !== null)
-          ? outLegs.reduce((sum, leg) => sum + (leg.usdValue ?? 0), 0)
-          : null;
       return {
         network: row.network as Network,
         wallet: row.wallet as Address,
@@ -427,7 +461,7 @@ export class Store {
         feeUsd: row.fee_usd,
         feeNative: row.fee_native === null ? null : BigInt(row.fee_native),
         pairing,
-        volumeUsd: row.volume_usd ?? legVolume,
+        volumeUsd: row.volume_usd,
         legs: txLegs,
       };
     }).filter(

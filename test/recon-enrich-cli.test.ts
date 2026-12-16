@@ -127,6 +127,27 @@ function snapshotWalletState(dbPath: string): unknown {
   }
 }
 
+function jsonFetchResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function mcpEnvelopeResponse(envelope: unknown): Response {
+  return jsonFetchResponse({
+    result: {
+      content: [{ type: "text", text: JSON.stringify(envelope) }],
+    },
+  });
+}
+
+function fetchUrl(input: string | URL | Request): string {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.toString();
+  return input.url;
+}
+
 describe("recon CLI enrich command", () => {
   test("enriches token legs with prices, writes artifacts and logs, and prints summary", async () => {
     const dir = makeTempDir();
@@ -529,5 +550,327 @@ describe("recon CLI enrich command", () => {
     ]);
     expect(result.code).toBe(1);
     expect(result.stderr).toContain("price db not found");
+  });
+
+  test("missing --price-db and RECON_PRICE_DB fails clearly", async () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "recon.db");
+    const addressesPath = join(dir, "addresses.txt");
+    const outDir = join(dir, "out");
+    writeFileSync(addressesPath, `${WALLET}\n`, "utf8");
+    const originalEnv = process.env.RECON_PRICE_DB;
+    delete process.env.RECON_PRICE_DB;
+    try {
+      const result = await runMain([
+        "enrich",
+        "--network",
+        "eth",
+        "--addresses-file",
+        addressesPath,
+        "--db",
+        dbPath,
+        "--out",
+        outDir,
+        "--no-native",
+      ]);
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain("missing --price-db");
+    } finally {
+      if (originalEnv === undefined) delete process.env.RECON_PRICE_DB;
+      else process.env.RECON_PRICE_DB = originalEnv;
+    }
+  });
+
+  test("normal run treats V2 refusal fallback as complete and skipped rerun carries provenance", async () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "recon.db");
+    const priceDbPath = join(dir, "prices.sqlite");
+    const addressesPath = join(dir, "addresses.txt");
+    const outDir = join(dir, "out");
+    const nowSec = Math.floor(Date.now() / 1000);
+    const tradeTs = nowSec - 3600;
+    makePriceDb(priceDbPath, [{ asset: "ETH", ts: tradeTs - 60, close: 2000 }]);
+    seedSwapWallet(dbPath, tradeTs);
+    writeFileSync(addressesPath, `${WALLET}\n`, "utf8");
+
+    const originalFetch = globalThis.fetch;
+    const originalKey = process.env.ETHERSCAN_API_KEY;
+    process.env.ETHERSCAN_API_KEY = "test-key";
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ): Promise<Response> => {
+      const url = fetchUrl(input);
+      if (url.startsWith("https://api.etherscan.io/v2/api")) {
+        return jsonFetchResponse({
+          status: "0",
+          message: "NOTOK",
+          result:
+            "Free API access is not supported for this chain. Please upgrade your plan.",
+        });
+      }
+      if (url.includes("mcp-keyless.etherscan.io")) {
+        return mcpEnvelopeResponse({
+          ok: true,
+          status: "1",
+          message: "OK",
+          result: [],
+        });
+      }
+      if (url.includes("ethereum-rpc.publicnode.com")) {
+        const body = JSON.parse(String(init?.body)) as Array<{ id: number }>;
+        return jsonFetchResponse(
+          body.map((req) => ({
+            jsonrpc: "2.0",
+            id: req.id,
+            result: null,
+          })),
+        );
+      }
+      throw new Error(`unexpected url ${url}`);
+    }) as typeof fetch;
+    try {
+      const argv = [
+        "enrich",
+        "--network",
+        "eth",
+        "--addresses-file",
+        addressesPath,
+        "--db",
+        dbPath,
+        "--out",
+        outDir,
+        "--price-db",
+        priceDbPath,
+      ];
+      const first = await runMain(argv);
+      expect(first.code, first.stderr).toBe(0);
+      const firstRow = JSON.parse(
+        readFileSync(join(outDir, "enrichment.jsonl"), "utf8").trim(),
+      );
+      expect(firstRow.complete).toBe(true);
+      expect(firstRow.skipped).toBe(false);
+      expect(firstRow.sources).toEqual(["etherscan-mcp", "rpc"]);
+      expect(
+        firstRow.errors.some((e: string) =>
+          e.includes("Free API access is not supported"),
+        ),
+      ).toBe(true);
+      const store = Store.open(dbPath);
+      try {
+        const cursor = JSON.parse(
+          store.getCursor(`recon-enrich:eth:${WALLET}`)!,
+        );
+        expect(cursor.noNative).toBe(false);
+      } finally {
+        store.close();
+      }
+
+      const second = await runMain(argv);
+      expect(second.code, second.stderr).toBe(0);
+      expect(JSON.parse(second.stdout.trim())).toMatchObject({
+        updatedTrades: 0,
+        updatedLegs: 0,
+        errors: firstRow.errors.length,
+      });
+      const secondRow = JSON.parse(
+        readFileSync(join(outDir, "enrichment.jsonl"), "utf8").trim(),
+      );
+      expect(secondRow).toMatchObject({
+        wallet: WALLET,
+        records: 1,
+        updatedTrades: 0,
+        updatedLegs: 0,
+        complete: true,
+        skipped: true,
+        sources: ["etherscan-mcp", "rpc"],
+      });
+      expect(secondRow.errors).toEqual(firstRow.errors);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalKey === undefined) delete process.env.ETHERSCAN_API_KEY;
+      else process.env.ETHERSCAN_API_KEY = originalKey;
+    }
+  });
+
+  test("--no-native cursor does not skip a later normal run", async () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "recon.db");
+    const priceDbPath = join(dir, "prices.sqlite");
+    const addressesPath = join(dir, "addresses.txt");
+    const outDir = join(dir, "out");
+    const nowSec = Math.floor(Date.now() / 1000);
+    const tradeTs = nowSec - 3600;
+    makePriceDb(priceDbPath, [{ asset: "ETH", ts: tradeTs - 60, close: 2000 }]);
+    seedSwapWallet(dbPath, tradeTs);
+    writeFileSync(addressesPath, `${WALLET}\n`, "utf8");
+
+    const baseArgv = [
+      "enrich",
+      "--network",
+      "eth",
+      "--addresses-file",
+      addressesPath,
+      "--db",
+      dbPath,
+      "--out",
+      outDir,
+      "--price-db",
+      priceDbPath,
+    ];
+    const first = await runMain([...baseArgv, "--no-native"]);
+    expect(first.code, first.stderr).toBe(0);
+    const store = Store.open(dbPath);
+    try {
+      const cursor = JSON.parse(store.getCursor(`recon-enrich:eth:${WALLET}`)!);
+      expect(cursor.complete).toBe(true);
+      expect(cursor.noNative).toBe(true);
+    } finally {
+      store.close();
+    }
+
+    const originalFetch = globalThis.fetch;
+    const originalKey = process.env.ETHERSCAN_API_KEY;
+    delete process.env.ETHERSCAN_API_KEY;
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ): Promise<Response> => {
+      const url = fetchUrl(input);
+      if (url.includes("mcp-keyless.etherscan.io")) {
+        return mcpEnvelopeResponse({
+          ok: true,
+          status: "1",
+          message: "OK",
+          result: [],
+        });
+      }
+      if (url.includes("ethereum-rpc.publicnode.com")) {
+        const body = JSON.parse(String(init?.body)) as Array<{ id: number }>;
+        return jsonFetchResponse(
+          body.map((req) => ({
+            jsonrpc: "2.0",
+            id: req.id,
+            result: null,
+          })),
+        );
+      }
+      throw new Error(`unexpected url ${url}`);
+    }) as typeof fetch;
+    try {
+      const second = await runMain(baseArgv);
+      expect(second.code, second.stderr).toBe(0);
+      const row = JSON.parse(
+        readFileSync(join(outDir, "enrichment.jsonl"), "utf8").trim(),
+      );
+      expect(row).toMatchObject({
+        wallet: WALLET,
+        complete: true,
+        skipped: false,
+      });
+      const after = Store.open(dbPath);
+      try {
+        const cursor = JSON.parse(
+          after.getCursor(`recon-enrich:eth:${WALLET}`)!,
+        );
+        expect(cursor.noNative).toBe(false);
+      } finally {
+        after.close();
+      }
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalKey === undefined) delete process.env.ETHERSCAN_API_KEY;
+      else process.env.ETHERSCAN_API_KEY = originalKey;
+    }
+  });
+
+  test("all internal providers failing marks wallet incomplete and rerun retries", async () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "recon.db");
+    const priceDbPath = join(dir, "prices.sqlite");
+    const addressesPath = join(dir, "addresses.txt");
+    const outDir = join(dir, "out");
+    const nowSec = Math.floor(Date.now() / 1000);
+    const tradeTs = nowSec - 3600;
+    makePriceDb(priceDbPath, [{ asset: "ETH", ts: tradeTs - 60, close: 2000 }]);
+    seedSwapWallet(dbPath, tradeTs);
+    writeFileSync(addressesPath, `${WALLET}\n`, "utf8");
+
+    const originalFetch = globalThis.fetch;
+    const originalKey = process.env.ETHERSCAN_API_KEY;
+    delete process.env.ETHERSCAN_API_KEY;
+    globalThis.fetch = (async (
+      input: string | URL | Request,
+      init?: RequestInit,
+    ): Promise<Response> => {
+      const url = fetchUrl(input);
+      if (url.includes("mcp-keyless.etherscan.io")) {
+        return mcpEnvelopeResponse({
+          ok: false,
+          status: "0",
+          message: "MCP unavailable",
+          result: null,
+        });
+      }
+      if (url.includes("eth.blockscout.com")) {
+        return new Response("forbidden", { status: 403 });
+      }
+      if (url.includes("api.routescan.io")) {
+        return jsonFetchResponse({
+          status: "0",
+          message: "chain not supported",
+          result: null,
+        });
+      }
+      if (url.includes("ethereum-rpc.publicnode.com")) {
+        const body = JSON.parse(String(init?.body)) as Array<{ id: number }>;
+        return jsonFetchResponse(
+          body.map((req) => ({
+            jsonrpc: "2.0",
+            id: req.id,
+            result: null,
+          })),
+        );
+      }
+      throw new Error(`unexpected url ${url}`);
+    }) as typeof fetch;
+    try {
+      const argv = [
+        "enrich",
+        "--network",
+        "eth",
+        "--addresses-file",
+        addressesPath,
+        "--db",
+        dbPath,
+        "--out",
+        outDir,
+        "--price-db",
+        priceDbPath,
+      ];
+      const first = await runMain(argv);
+      expect(first.code, first.stderr).toBe(0);
+      const firstRow = JSON.parse(
+        readFileSync(join(outDir, "enrichment.jsonl"), "utf8").trim(),
+      );
+      expect(firstRow.complete).toBe(false);
+      expect(firstRow.skipped).toBe(false);
+      const joined = firstRow.errors.join("\n");
+      expect(joined).toContain("etherscan-mcp:");
+      expect(joined).toContain("blockscout:");
+      expect(joined).toContain("routescan:");
+
+      const second = await runMain(argv);
+      expect(second.code, second.stderr).toBe(0);
+      const secondRow = JSON.parse(
+        readFileSync(join(outDir, "enrichment.jsonl"), "utf8").trim(),
+      );
+      expect(secondRow.complete).toBe(false);
+      expect(secondRow.skipped).toBe(false);
+    } finally {
+      globalThis.fetch = originalFetch;
+      if (originalKey === undefined) delete process.env.ETHERSCAN_API_KEY;
+      else process.env.ETHERSCAN_API_KEY = originalKey;
+    }
   });
 });
