@@ -8,8 +8,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path";
 import { BLOCKSCOUT_HOSTS, isNetwork, NETWORKS, type Network } from "../src/chains";
 import { candidateId, parseAddress } from "../src/domain/ids";
-import type { Address } from "../src/domain/types";
-import type { TradeRecord } from "../src/domain/types";
+import type { Address, TradeRecord, TxHash } from "../src/domain/types";
 import { discoverTiers, persistDiscoveredTrades } from "../src/recon/discover";
 import { discoverHolderTiers } from "../src/recon/holders";
 import {
@@ -727,6 +726,39 @@ async function resolveMethodLabels(
 function hashKey(network: Network, txHash: string): string {
   return network === "solana" ? txHash : txHash.toLowerCase();
 }
+/**
+ * Select trades whose direct tx.value may move native coin for the wallet:
+ * leg-bearing trades with explorer tx metadata (txlist-backed). Flow-only
+ * rows with no tx metadata are contract-initiated and the wallet is neither
+ * tx.from nor tx.to, so RPC tx lookups cannot attribute value to it.
+ */
+export function selectNativeTxHints(
+  trades: TradeRecord[],
+): Array<{ txHash: TxHash; blockTimestamp: number }> {
+  const hints: Array<{ txHash: TxHash; blockTimestamp: number }> = [];
+  const seen = new Set<string>();
+  for (const trade of trades) {
+    if (trade.legs.length === 0) continue;
+    if (
+      trade.nonce === null &&
+      trade.gasUsed === null &&
+      trade.gasLimit === null &&
+      trade.gasPrice === null &&
+      trade.feeNative === null
+    ) {
+      continue;
+    }
+    const key = hashKey(trade.network, trade.txHash);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    hints.push({
+      txHash: trade.txHash,
+      blockTimestamp: trade.blockTimestamp,
+    });
+  }
+  return hints;
+}
+
 
 async function runEnrich(network: Network, flags: Record<string, string>): Promise<void> {
   const addressesFile = requiredFlag(flags, "addresses-file");
@@ -878,13 +910,12 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
       let complete = true;
       try {
         const trades = loadTrades(wallet);
-        const txHints: TxHint[] = [];
+        const txHints: TxHint[] = selectNativeTxHints(trades);
         const hintTs = new Map<string, number>();
         for (const trade of trades) {
           if (trade.legs.length === 0) continue;
           const key = hashKey(network, trade.txHash);
           if (hintTs.has(key)) continue;
-          txHints.push({ txHash: trade.txHash, blockTimestamp: trade.blockTimestamp });
           hintTs.set(key, trade.blockTimestamp);
         }
 

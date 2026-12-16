@@ -31,7 +31,9 @@ const ETHERSCAN_V2_URL = "https://api.etherscan.io/v2/api";
 const ROUTESCAN_BASE = "https://api.routescan.io/v2/network/mainnet/evm";
 const DEFAULT_INTERVAL_MS = 200;
 const DEFAULT_RPC_INTERVAL_MS = 250;
-const DEFAULT_RPC_BATCH_SIZE = 20;
+const DEFAULT_RPC_BATCH_SIZE = 100;
+const MAX_RPC_BATCH_SIZE_ENV = 500;
+const RPC_ABORT_MIN_CHUNK = 20;
 const DEFAULT_MAX_PAGES = 50;
 const MAX_ATTEMPTS = 3;
 const RPC_RETRY_BASE_MS = 500;
@@ -79,7 +81,7 @@ export interface NativeHistoryOptions {
   routescanMinIntervalMs?: number;
   /** Max pages per provider wallet stream; default 50. */
   maxPages?: number;
-  /** Max batched RPC tx-hash calls; default 20. */
+  /** Max batched RPC tx-hash calls; default 100. */
   rpcBatchSize?: number;
 }
 
@@ -126,6 +128,17 @@ function envInterval(name: string, fallback: number): number {
   const raw = Number(text);
   return Number.isFinite(raw) && raw >= 0 ? raw : fallback;
 }
+function envBatchSize(name: string, fallback: number): number {
+  const text = process.env[name];
+  if (text === undefined) return fallback;
+  const trimmed = text.trim();
+  if (!/^\d+$/.test(trimmed)) return fallback;
+  const value = Number(trimmed);
+  return Number.isInteger(value) && value >= 1 && value <= MAX_RPC_BATCH_SIZE_ENV
+    ? value
+    : fallback;
+}
+
 
 function retryBackoff(attempt: number): number {
   return Math.min(2_000, 200 * 2 ** (attempt - 1));
@@ -898,7 +911,11 @@ export class NativeHistory {
       Number.isFinite(maxPages) && maxPages >= 1
         ? Math.floor(maxPages)
         : DEFAULT_MAX_PAGES;
-    const batchSize = options.rpcBatchSize ?? DEFAULT_RPC_BATCH_SIZE;
+    const envBatch = envBatchSize(
+      "NATIVE_RPC_BATCH_SIZE",
+      DEFAULT_RPC_BATCH_SIZE,
+    );
+    const batchSize = options.rpcBatchSize ?? envBatch;
     this.rpcBatchSize =
       Number.isFinite(batchSize) && batchSize >= 1
         ? Math.floor(batchSize)
@@ -1465,6 +1482,7 @@ export class NativeHistory {
     let answered = false;
     for (let start = 0; start < txHints.length; start += this.rpcBatchSize) {
       const chunk = txHints.slice(start, start + this.rpcBatchSize);
+      const processed = start + chunk.length;
       let responseItems: Record<string, unknown>[];
       try {
         responseItems = await this.fetchRpcBatch(
@@ -1479,6 +1497,7 @@ export class NativeHistory {
       answered = true;
       const itemsById = mapBatchResults(responseItems, chunk.length);
       let notFound = 0;
+      let usable = 0;
       const candidates: NativeTransferTick[] = [];
       for (let index = 0; index < chunk.length; index++) {
         const hint = chunk[index]!;
@@ -1510,7 +1529,12 @@ export class NativeHistory {
           notFound++;
           continue;
         }
+        usable++;
         if (tick.valueBaseUnits > 0n) candidates.push(tick);
+      }
+      if (chunk.length >= RPC_ABORT_MIN_CHUNK && usable === 0) {
+        errors.push(`rpc unavailable: aborted after ${processed} txs`);
+        break;
       }
       if (notFound > 0) {
         errors.push(`rpc tx not found: ${notFound}`);

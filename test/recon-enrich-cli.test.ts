@@ -4,9 +4,9 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAddress, parseTxHash } from "../src/domain/ids";
-import type { TokenAddress } from "../src/domain/types";
+import type { LegRow, TokenAddress, TradeRecord } from "../src/domain/types";
 import { Store } from "../src/store/store";
-import { main, parseCliArgs } from "../tools/recon";
+import { main, parseCliArgs, selectNativeTxHints } from "../tools/recon";
 
 const WALLET = parseAddress("0x5b43453fce04b92e190f391a83136bfbecedefd1", "eth");
 const WETH = "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2" as TokenAddress;
@@ -149,6 +149,72 @@ function fetchUrl(input: string | URL | Request): string {
 }
 
 describe("recon CLI enrich command", () => {
+  test("selectNativeTxHints keeps only txlist-backed leg trades, deduped", () => {
+    const leg = (txHash: ReturnType<typeof txHashOf>): LegRow => ({
+      network: "eth",
+      wallet: WALLET,
+      txHash,
+      blockNumber: 100,
+      blockTimestamp: 1000,
+      token: WETH,
+      symbol: "WETH",
+      decimals: 18,
+      direction: "in",
+      amountBaseUnits: 1n,
+      usdValue: null,
+    });
+    const trade = (
+      n: number,
+      overrides: Partial<TradeRecord> = {},
+    ): TradeRecord => {
+      const txHash = txHashOf(n);
+      return {
+        network: "eth",
+        wallet: WALLET,
+        txHash,
+        blockNumber: 100 + n,
+        blockTimestamp: 1000 + n,
+        source: "blockscout",
+        side: null,
+        method: null,
+        nonce: null,
+        gasUsed: null,
+        gasLimit: null,
+        gasPrice: null,
+        feeUsd: null,
+        feeNative: null,
+        pairing: "unknown",
+        volumeUsd: null,
+        legs: [leg(txHash)],
+        ...overrides,
+      };
+    };
+
+    const flowOnly = trade(1);
+    const txListNonce = trade(2, { nonce: 0 });
+    const txListFee = trade(3, { feeNative: 1_000n });
+    const txListGas = trade(4, { gasUsed: 21_000n });
+    const legless = trade(5, { nonce: 7, legs: [] });
+    const dupFirst = trade(6, { nonce: 1, blockTimestamp: 6000 });
+    const dupSecond = trade(6, { gasLimit: 30_000n, blockTimestamp: 7000 });
+
+    const hints = selectNativeTxHints([
+      flowOnly,
+      txListNonce,
+      txListFee,
+      txListGas,
+      legless,
+      dupFirst,
+      dupSecond,
+    ]);
+    expect(hints).toEqual([
+      { txHash: txListNonce.txHash, blockTimestamp: txListNonce.blockTimestamp },
+      { txHash: txListFee.txHash, blockTimestamp: txListFee.blockTimestamp },
+      { txHash: txListGas.txHash, blockTimestamp: txListGas.blockTimestamp },
+      { txHash: dupFirst.txHash, blockTimestamp: 6000 },
+    ]);
+  });
+
   test("enriches token legs with prices, writes artifacts and logs, and prints summary", async () => {
     const dir = makeTempDir();
     const dbPath = join(dir, "recon.db");

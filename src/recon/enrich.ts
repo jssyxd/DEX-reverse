@@ -8,7 +8,8 @@
  * written back to the store.
  */
 import { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import type { Store } from "../store/store";
 import type {
   Address,
@@ -368,9 +369,72 @@ export function openPriceDb(path: string, options?: { maxAgeSec?: number }): Sql
     );
   }
   let closed = false;
+  const seriesDir = join(dirname(path), "price_series");
+  const seriesCache = new Map<string, Float64Array | null>();
+
+  function loadSeries(asset: string): Float64Array | null {
+    const cached = seriesCache.get(asset);
+    if (cached !== undefined) return cached;
+    let series: Float64Array | null = null;
+    try {
+      const filePath = join(seriesDir, `${asset}.f64`);
+      if (existsSync(filePath)) {
+        const buffer = readFileSync(filePath);
+        if (buffer.byteLength >= 16 && buffer.byteLength % 8 === 0) {
+          const length = buffer.byteLength / 8;
+          if (length % 2 === 0) {
+            if (buffer.byteOffset % 8 === 0) {
+              series = new Float64Array(
+                buffer.buffer,
+                buffer.byteOffset,
+                length,
+              );
+            } else {
+              const aligned = new ArrayBuffer(buffer.byteLength);
+              new Uint8Array(aligned).set(buffer);
+              series = new Float64Array(aligned);
+            }
+          }
+        }
+      }
+    } catch {
+      series = null;
+    }
+    seriesCache.set(asset, series);
+    return series;
+  }
+
+  function querySeriesPrice(
+    series: Float64Array,
+    tsSec: number,
+    maxAgeSec: number,
+  ): number | null {
+    const pairs = series.length / 2;
+    let lo = 0;
+    let hi = pairs - 1;
+    let index = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (series[mid * 2]! <= tsSec) {
+        index = mid;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    if (index < 0) return null;
+    const ts = series[index * 2]!;
+    const close = series[index * 2 + 1]!;
+    if (tsSec - ts > maxAgeSec) return null;
+    return isFinitePositive(close) ? close : null;
+  }
 
   function queryPrice(asset: string, tsSec: number, maxAgeSec: number): number | null {
     if (closed) return null;
+    const series = loadSeries(asset);
+    if (series !== null) {
+      return querySeriesPrice(series, tsSec, maxAgeSec);
+    }
     try {
       const row = db
         .query<{ close: number }, [string, number, number]>(
@@ -396,6 +460,7 @@ export function openPriceDb(path: string, options?: { maxAgeSec?: number }): Sql
     close(): void {
       if (closed) return;
       closed = true;
+      seriesCache.clear();
       try {
         db.close();
       } catch {

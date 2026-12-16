@@ -1029,4 +1029,241 @@ describe("NativeHistory public RPC tx.value", () => {
     });
     expect(called).toBe(false);
   });
+
+  function makeHints(count: number) {
+    return Array.from({ length: count }, (_, i) => ({
+      txHash: parseTxHash(txHash(0x1000 + i), "eth"),
+      blockTimestamp: 1700000000 + i,
+    }));
+  }
+
+  test("default RPC batch size is 100", async () => {
+    const hints = makeHints(150);
+    const batches: number[] = [];
+    const history = new NativeHistory({
+      fetch: async (_input, init) => {
+        const body = JSON.parse(String(init?.body)) as Array<{
+          id: number;
+          params: [string];
+        }>;
+        batches.push(body.length);
+        return jsonResponse(
+          body.map((req) => ({
+            jsonrpc: "2.0",
+            id: req.id,
+            result: rpcResult(req.params[0], { value: "0x0" }),
+          })),
+        );
+      },
+      mcpCallTool: async () => ({
+        ok: true,
+        status: "1",
+        message: "OK",
+        result: [],
+      }),
+      mcpMinIntervalMs: 0,
+      rpcMinIntervalMs: 0,
+    });
+    const result = await history.walletNativeTransfers("eth", WALLET, hints);
+    expect(batches).toEqual([100, 50]);
+    expect(result.errors).toEqual([]);
+    expect(result.sources).toEqual(["etherscan-mcp", "rpc"]);
+  });
+
+  test("NATIVE_RPC_BATCH_SIZE overrides default; constructor option wins", async () => {
+    const original = process.env.NATIVE_RPC_BATCH_SIZE;
+    process.env.NATIVE_RPC_BATCH_SIZE = "5";
+    try {
+      const hints = makeHints(12);
+      const sizes = async (options: { rpcBatchSize?: number }): Promise<number[]> => {
+        const batches: number[] = [];
+        const history = new NativeHistory({
+          ...options,
+          fetch: async (_input, init) => {
+            const body = JSON.parse(String(init?.body)) as Array<{
+              id: number;
+              params: [string];
+            }>;
+            batches.push(body.length);
+            return jsonResponse(
+              body.map((req) => ({
+                jsonrpc: "2.0",
+                id: req.id,
+                result: rpcResult(req.params[0], { value: "0x0" }),
+              })),
+            );
+          },
+          mcpCallTool: async () => ({
+            ok: true,
+            status: "1",
+            message: "OK",
+            result: [],
+          }),
+          mcpMinIntervalMs: 0,
+          rpcMinIntervalMs: 0,
+        });
+        await history.walletNativeTransfers("eth", WALLET, hints);
+        return batches;
+      };
+      expect(await sizes({})).toEqual([5, 5, 2]);
+      expect(await sizes({ rpcBatchSize: 3 })).toEqual([3, 3, 3, 3]);
+
+      process.env.NATIVE_RPC_BATCH_SIZE = "999";
+      const hints150 = makeHints(150);
+      const defaultSizes: number[] = [];
+      const fallback = new NativeHistory({
+        fetch: async (_input, init) => {
+          const body = JSON.parse(String(init?.body)) as Array<{
+            id: number;
+            params: [string];
+          }>;
+          defaultSizes.push(body.length);
+          return jsonResponse(
+            body.map((req) => ({
+              jsonrpc: "2.0",
+              id: req.id,
+              result: rpcResult(req.params[0], { value: "0x0" }),
+            })),
+          );
+        },
+        mcpCallTool: async () => ({
+          ok: true,
+          status: "1",
+          message: "OK",
+          result: [],
+        }),
+        mcpMinIntervalMs: 0,
+        rpcMinIntervalMs: 0,
+      });
+      await fallback.walletNativeTransfers("eth", WALLET, hints150);
+      expect(defaultSizes).toEqual([100, 50]);
+    } finally {
+      if (original === undefined) delete process.env.NATIVE_RPC_BATCH_SIZE;
+      else process.env.NATIVE_RPC_BATCH_SIZE = original;
+    }
+  });
+
+  test("aborts RPC batches after a >=20-tx batch produces zero usable results", async () => {
+    const hints = makeHints(45);
+    let batchCalls = 0;
+    const history = new NativeHistory({
+      fetch: async (_input, init) => {
+        const body = JSON.parse(String(init?.body)) as Array<{
+          id: number;
+          method: string;
+        }>;
+        expect(body.every((req) => req.method === "eth_getTransactionByHash")).toBe(
+          true,
+        );
+        batchCalls++;
+        return jsonResponse(
+          body.map((req, i) =>
+            i % 2 === 0
+              ? { jsonrpc: "2.0", id: req.id, result: null }
+              : {
+                  jsonrpc: "2.0",
+                  id: req.id,
+                  error: { code: -32000, message: "missing trie node" },
+                },
+          ),
+        );
+      },
+      mcpCallTool: async () => ({
+        ok: true,
+        status: "1",
+        message: "OK",
+        result: [],
+      }),
+      mcpMinIntervalMs: 0,
+      rpcMinIntervalMs: 0,
+      rpcBatchSize: 20,
+    });
+    const result = await history.walletNativeTransfers("eth", WALLET, hints);
+    expect(batchCalls).toBe(1);
+    expect(result.errors).toEqual(["rpc unavailable: aborted after 20 txs"]);
+    expect(result.sources).toEqual(["etherscan-mcp", "rpc"]);
+    expect(result.internalComplete).toBe(true);
+    expect(result.transfers).toEqual([]);
+  });
+
+  test("does not abort batches smaller than 20 or batches with any usable result", async () => {
+    const smallBatches: number[] = [];
+    const small = new NativeHistory({
+      fetch: async (_input, init) => {
+        const body = JSON.parse(String(init?.body)) as Array<{
+          id: number;
+          method: string;
+        }>;
+        smallBatches.push(body.length);
+        return jsonResponse(
+          body.map((req) => ({ jsonrpc: "2.0", id: req.id, result: null })),
+        );
+      },
+      mcpCallTool: async () => ({
+        ok: true,
+        status: "1",
+        message: "OK",
+        result: [],
+      }),
+      mcpMinIntervalMs: 0,
+      rpcMinIntervalMs: 0,
+      rpcBatchSize: 10,
+    });
+    const smallResult = await small.walletNativeTransfers(
+      "eth",
+      WALLET,
+      makeHints(25),
+    );
+    expect(smallBatches).toEqual([10, 10, 5]);
+    expect(smallResult.errors).toEqual([
+      "rpc tx not found: 10",
+      "rpc tx not found: 10",
+      "rpc tx not found: 5",
+    ]);
+
+    const mixedBatches: number[] = [];
+    const hints = makeHints(25);
+    const mixed = new NativeHistory({
+      fetch: async (_input, init) => {
+        const body = JSON.parse(String(init?.body)) as Array<{
+          id: number;
+          method: string;
+          params: [string];
+        }>;
+        if (body[0]?.method === "eth_getTransactionReceipt") {
+          return jsonResponse(
+            body.map((req) => ({
+              jsonrpc: "2.0",
+              id: req.id,
+              result: { status: "0x1" },
+            })),
+          );
+        }
+        mixedBatches.push(body.length);
+        return jsonResponse(
+          body.map((req, i) => ({
+            jsonrpc: "2.0",
+            id: req.id,
+            result:
+              mixedBatches.length === 1 && i === 0
+                ? rpcResult(req.params[0], { value: "0x1" })
+                : null,
+          })),
+        );
+      },
+      mcpCallTool: async () => ({
+        ok: true,
+        status: "1",
+        message: "OK",
+        result: [],
+      }),
+      mcpMinIntervalMs: 0,
+      rpcMinIntervalMs: 0,
+      rpcBatchSize: 20,
+    });
+    const mixedResult = await mixed.walletNativeTransfers("eth", WALLET, hints);
+    expect(mixedBatches).toEqual([20, 5]);
+    expect(mixedResult.errors).toEqual(["rpc tx not found: 19", "rpc tx not found: 5"]);
+    expect(mixedResult.transfers).toHaveLength(1);
+  });
 });

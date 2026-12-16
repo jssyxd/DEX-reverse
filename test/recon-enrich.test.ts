@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseAddress, parseTxHash } from "../src/domain/ids";
@@ -512,6 +512,64 @@ describe("USD pricing", () => {
       expect(freshResult.records[0]?.legs[0]?.usdValue).toBe(2000);
       stale.close();
       store.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("openPriceDb prefers companion price_series binary over sqlite and falls back safely", () => {
+    const dir = mkdtempSync(join(tmpdir(), "enrich-prices-series-"));
+    const path = join(dir, "price_bars.sqlite");
+    const seriesDir = join(dir, "price_series");
+    const writeSeries = (asset: string, values: number[]): void => {
+      mkdirSync(seriesDir, { recursive: true });
+      const buffer = Buffer.alloc(values.length * 8);
+      for (let i = 0; i < values.length; i++) {
+        buffer.writeDoubleLE(values[i]!, i * 8);
+      }
+      writeFileSync(join(seriesDir, `${asset}.f64`), buffer);
+    };
+    try {
+      const writer = new Database(path, { create: true });
+      writer.exec(`
+        CREATE TABLE prices (
+          asset TEXT NOT NULL,
+          ts INTEGER NOT NULL,
+          close REAL NOT NULL,
+          source TEXT NOT NULL,
+          PRIMARY KEY (asset, ts, source)
+        )
+      `);
+      const insert = writer.query(
+        "INSERT INTO prices (asset, ts, close, source) VALUES (?, ?, ?, ?)",
+      );
+      insert.run("ETH", 1500, 999, "test");
+      insert.run("BTC", 1000, 50000, "test");
+      insert.run("SOL", 1000, 150, "test");
+      writer.close();
+
+      writeSeries("ETH", [1000, 2000, 2000, 2100]);
+      // Malformed (3 values, odd length) must fall back to sqlite below.
+      writeSeries("SOL", [1000, 150, 2000]);
+
+      const lookup = openPriceDb(path, { maxAgeSec: 300 });
+      expect(lookup.priceAt("ETH", 1000)).toBe(2000);
+      expect(lookup.priceAt("ETH", 1250)).toBe(2000);
+      expect(lookup.priceAt("ETH", 1301)).toBeNull();
+      expect(lookup.priceAt("ETH", 2000)).toBe(2100);
+      const aged = lookup as unknown as {
+        priceAtWithin(asset: string, tsSec: number, maxAgeSec: number): number | null;
+      };
+      expect(aged.priceAtWithin("ETH", 2299, 300)).toBe(2100);
+      expect(aged.priceAtWithin("ETH", 2301, 300)).toBeNull();
+      expect(aged.priceAtWithin("ETH", 2000 + 1800, 1800)).toBe(2100);
+      expect(aged.priceAtWithin("ETH", 2000 + 1801, 1800)).toBeNull();
+      // No binary file: sqlite fallback still answers.
+      expect(lookup.priceAt("BTC", 1000)).toBe(50000);
+      // Malformed binary file: fallback to sqlite rather than null.
+      expect(lookup.priceAt("SOL", 1000)).toBe(150);
+      lookup.close();
+      expect(lookup.priceAt("ETH", 1000)).toBeNull();
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
