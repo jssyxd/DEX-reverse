@@ -1,0 +1,533 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseAddress, parseTxHash } from "../src/domain/ids";
+import type { TokenAddress } from "../src/domain/types";
+import { Store } from "../src/store/store";
+import { main, parseCliArgs } from "../tools/recon";
+
+const WALLET = parseAddress("0x5b43453fce04b92e190f391a83136bfbecedefd1", "eth");
+const WETH = "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2" as TokenAddress;
+const LONG1 = "0x1111111111111111111111111111111111111111" as TokenAddress;
+const LONG2 = "0x2222222222222222222222222222222222222222" as TokenAddress;
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "recon-enrich-cli-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function txHashOf(n: number) {
+  return parseTxHash(`0x${n.toString(16).padStart(64, "0")}`, "eth");
+}
+
+function makePriceDb(path: string, rows: Array<{ asset: string; ts: number; close: number }>): void {
+  const db = new Database(path, { create: true });
+  db.run(`
+    CREATE TABLE prices (
+      asset TEXT NOT NULL,
+      ts INTEGER NOT NULL,
+      close REAL NOT NULL,
+      source TEXT NOT NULL,
+      PRIMARY KEY (asset, ts, source)
+    )
+  `);
+  const insert = db.prepare(
+    "INSERT INTO prices (asset, ts, close, source) VALUES (?, ?, ?, ?)",
+  );
+  for (const row of rows) {
+    insert.run(row.asset, row.ts, row.close, "binance_vision");
+  }
+  db.close();
+}
+
+async function runMain(argv: string[]): Promise<{
+  code: number;
+  stdout: string;
+  stderr: string;
+}> {
+  const out: string[] = [];
+  const err: string[] = [];
+  const originalOut = process.stdout.write;
+  const originalErr = process.stderr.write;
+  process.stdout.write = ((chunk: string | Uint8Array): boolean => {
+    out.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
+    return true;
+  }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+    err.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    const code = await main(argv);
+    return { code, stdout: out.join(""), stderr: err.join("") };
+  } finally {
+    process.stdout.write = originalOut;
+    process.stderr.write = originalErr;
+  }
+}
+
+function seedSwapWallet(dbPath: string, tradeTs: number): void {
+  const store = Store.open(dbPath);
+  const txHash = txHashOf(1);
+  store.upsertTrade({
+    network: "eth",
+    wallet: WALLET,
+    txHash,
+    blockNumber: 100,
+    blockTimestamp: tradeTs,
+    source: "blockscout",
+    method: "swap",
+    feeNative: 1_000_000_000_000_000n,
+    feeUsd: null,
+    volumeUsd: null,
+    side: null,
+  });
+  store.upsertLeg({
+    network: "eth",
+    wallet: WALLET,
+    txHash,
+    direction: "in",
+    token: WETH,
+    symbol: "WETH",
+    decimals: 18,
+    amountBaseUnits: 500_000_000_000_000_000n,
+    usdValue: null,
+  });
+  store.upsertLeg({
+    network: "eth",
+    wallet: WALLET,
+    txHash,
+    direction: "out",
+    token: LONG1,
+    symbol: "LONG1",
+    decimals: 18,
+    amountBaseUnits: 500_000_000_000_000_000_000n,
+    usdValue: null,
+  });
+  store.close();
+}
+
+function snapshotWalletState(dbPath: string): unknown {
+  const store = Store.open(dbPath);
+  try {
+    return store.listTradesInWindow("eth", WALLET, 0, Number.MAX_SAFE_INTEGER);
+  } finally {
+    store.close();
+  }
+}
+
+describe("recon CLI enrich command", () => {
+  test("enriches token legs with prices, writes artifacts and logs, and prints summary", async () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "recon.db");
+    const priceDbPath = join(dir, "prices.sqlite");
+    const addressesPath = join(dir, "addresses.txt");
+    const outDir = join(dir, "out");
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const tradeTs = nowSec - 3600;
+    makePriceDb(priceDbPath, [{ asset: "ETH", ts: tradeTs - 60, close: 2000 }]);
+    seedSwapWallet(dbPath, tradeTs);
+    writeFileSync(addressesPath, `${WALLET}\n`, "utf8");
+
+    const result = await runMain([
+      "enrich",
+      "--network",
+      "eth",
+      "--addresses-file",
+      addressesPath,
+      "--db",
+      dbPath,
+      "--out",
+      outDir,
+      "--price-db",
+      priceDbPath,
+      "--no-native",
+    ]);
+    expect(result.code, result.stderr).toBe(0);
+
+    const stdoutLines = result.stdout.trimEnd().split("\n");
+    expect(stdoutLines).toHaveLength(1);
+    expect(JSON.parse(stdoutLines[0]!)).toEqual({
+      command: "enrich",
+      network: "eth",
+      wallets: 1,
+      records: 1,
+      updatedTrades: 1,
+      updatedLegs: 2,
+      pricedRecords: 1,
+      swapRecords: 1,
+      errors: 0,
+      out: outDir,
+    });
+
+    const recordsPath = join(outDir, "trade-records.jsonl");
+    expect(existsSync(recordsPath)).toBe(true);
+    const recordLines = readFileSync(recordsPath, "utf8").trimEnd().split("\n");
+    expect(recordLines).toHaveLength(1);
+    const record = JSON.parse(recordLines[0]!);
+    expect(record.network).toBe("eth");
+    expect(record.wallet).toBe(WALLET);
+    expect(record.action).toBe("swap");
+    expect(record.side).toBe("buy");
+    expect(record.volumeUsd).toBeCloseTo(1000, 6);
+    expect(record.feeUsd).toBeCloseTo(2, 6);
+    const outLeg = record.legs.find((leg: { direction: string }) => leg.direction === "out");
+    const inLeg = record.legs.find((leg: { direction: string }) => leg.direction === "in");
+    expect(outLeg.usdValue).toBeCloseTo(1000, 6);
+    expect(inLeg.usdValue).toBeCloseTo(1000, 6);
+
+    const enrichmentPath = join(outDir, "enrichment.jsonl");
+    const enrichmentLines = readFileSync(enrichmentPath, "utf8").trimEnd().split("\n");
+    expect(enrichmentLines).toHaveLength(1);
+    const row = JSON.parse(enrichmentLines[0]!);
+    expect(row).toMatchObject({
+      network: "eth",
+      wallet: WALLET,
+      records: 1,
+      updatedTrades: 1,
+      updatedLegs: 2,
+      complete: true,
+      skipped: false,
+      errors: [],
+    });
+
+    const walletLogPath = join(outDir, "logs", `eth__${WALLET}.log`);
+    const summaryLogPath = join(outDir, "logs", "eth__summary.log");
+    expect(existsSync(walletLogPath)).toBe(true);
+    expect(existsSync(summaryLogPath)).toBe(true);
+    const walletLog = readFileSync(walletLogPath, "utf8");
+    expect(walletLog).toContain("side=buy");
+    expect(walletLog).toContain("usd=1000.00");
+    expect(walletLog).toContain("fee=1000000000000000/2.00");
+  });
+
+  test("rerun without --force skips the complete wallet and leaves records byte-identical", async () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "recon.db");
+    const priceDbPath = join(dir, "prices.sqlite");
+    const addressesPath = join(dir, "addresses.txt");
+    const outDir = join(dir, "out");
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const tradeTs = nowSec - 3600;
+    makePriceDb(priceDbPath, [{ asset: "ETH", ts: tradeTs - 60, close: 2000 }]);
+    seedSwapWallet(dbPath, tradeTs);
+    writeFileSync(addressesPath, `${WALLET}\n`, "utf8");
+
+    const argv = [
+      "enrich",
+      "--network",
+      "eth",
+      "--addresses-file",
+      addressesPath,
+      "--db",
+      dbPath,
+      "--out",
+      outDir,
+      "--price-db",
+      priceDbPath,
+      "--no-native",
+    ];
+    const first = await runMain(argv);
+    expect(first.code, first.stderr).toBe(0);
+    const recordsPath = join(outDir, "trade-records.jsonl");
+    const firstRecords = readFileSync(recordsPath, "utf8");
+    const before = snapshotWalletState(dbPath);
+
+    const second = await runMain(argv);
+    expect(second.code, second.stderr).toBe(0);
+    expect(JSON.parse(second.stdout.trim())).toMatchObject({
+      command: "enrich",
+      wallets: 1,
+      records: 1,
+      updatedTrades: 0,
+      updatedLegs: 0,
+      pricedRecords: 1,
+      swapRecords: 1,
+      errors: 0,
+    });
+    const row = JSON.parse(readFileSync(join(outDir, "enrichment.jsonl"), "utf8").trim());
+    expect(row).toMatchObject({
+      wallet: WALLET,
+      records: 1,
+      updatedTrades: 0,
+      updatedLegs: 0,
+      complete: true,
+      skipped: true,
+    });
+    expect(readFileSync(recordsPath, "utf8")).toBe(firstRecords);
+    expect(snapshotWalletState(dbPath)).toEqual(before);
+  });
+
+  test("rerun with --force processes the wallet again", async () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "recon.db");
+    const priceDbPath = join(dir, "prices.sqlite");
+    const addressesPath = join(dir, "addresses.txt");
+    const outDir = join(dir, "out");
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const tradeTs = nowSec - 3600;
+    makePriceDb(priceDbPath, [{ asset: "ETH", ts: tradeTs - 60, close: 2000 }]);
+    seedSwapWallet(dbPath, tradeTs);
+    writeFileSync(addressesPath, `${WALLET}\n`, "utf8");
+
+    const baseArgv = [
+      "enrich",
+      "--network",
+      "eth",
+      "--addresses-file",
+      addressesPath,
+      "--db",
+      dbPath,
+      "--out",
+      outDir,
+      "--price-db",
+      priceDbPath,
+      "--no-native",
+    ];
+    const first = await runMain(baseArgv);
+    expect(first.code, first.stderr).toBe(0);
+
+    const forced = await runMain([...baseArgv, "--force"]);
+    expect(forced.code, forced.stderr).toBe(0);
+    expect(JSON.parse(forced.stdout.trim())).toMatchObject({
+      command: "enrich",
+      wallets: 1,
+      records: 1,
+      errors: 0,
+    });
+    const row = JSON.parse(readFileSync(join(outDir, "enrichment.jsonl"), "utf8").trim());
+    expect(row).toMatchObject({
+      wallet: WALLET,
+      records: 1,
+      complete: true,
+      skipped: false,
+    });
+  });
+
+  test("token-token swap with no quote side keeps side null and volume null", async () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "recon.db");
+    const priceDbPath = join(dir, "prices.sqlite");
+    const addressesPath = join(dir, "addresses.txt");
+    const outDir = join(dir, "out");
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const tradeTs = nowSec - 3600;
+    makePriceDb(priceDbPath, [{ asset: "ETH", ts: tradeTs - 60, close: 2000 }]);
+
+    const store = Store.open(dbPath);
+    const txHash = txHashOf(2);
+    store.upsertTrade({
+      network: "eth",
+      wallet: WALLET,
+      txHash,
+      blockNumber: 200,
+      blockTimestamp: tradeTs,
+      source: "blockscout",
+      method: null,
+      volumeUsd: null,
+      side: null,
+    });
+    store.upsertLeg({
+      network: "eth",
+      wallet: WALLET,
+      txHash,
+      direction: "out",
+      token: LONG1,
+      symbol: "LONG1",
+      decimals: 18,
+      amountBaseUnits: 100_000_000_000_000_000_000n,
+      usdValue: null,
+    });
+    store.upsertLeg({
+      network: "eth",
+      wallet: WALLET,
+      txHash,
+      direction: "in",
+      token: LONG2,
+      symbol: "LONG2",
+      decimals: 18,
+      amountBaseUnits: 200_000_000_000_000_000_000n,
+      usdValue: null,
+    });
+    store.close();
+    writeFileSync(addressesPath, `${WALLET}\n`, "utf8");
+
+    const result = await runMain([
+      "enrich",
+      "--network",
+      "eth",
+      "--addresses-file",
+      addressesPath,
+      "--db",
+      dbPath,
+      "--out",
+      outDir,
+      "--price-db",
+      priceDbPath,
+      "--no-native",
+    ]);
+    expect(result.code, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout.trim())).toMatchObject({
+      command: "enrich",
+      records: 1,
+      pricedRecords: 0,
+      swapRecords: 1,
+      errors: 0,
+    });
+
+    const record = JSON.parse(
+      readFileSync(join(outDir, "trade-records.jsonl"), "utf8").trim(),
+    );
+    expect(record.action).toBe("swap");
+    expect(record.side).toBeNull();
+    expect(record.volumeUsd).toBeNull();
+    for (const leg of record.legs) {
+      expect(leg.usdValue).toBeNull();
+    }
+
+    const walletLog = readFileSync(join(outDir, "logs", `eth__${WALLET}.log`), "utf8");
+    expect(walletLog).toContain("side=-");
+    expect(walletLog).toContain("usd=-");
+  });
+
+  test("--decode-methods uses a pre-populated cache without network", async () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "recon.db");
+    const priceDbPath = join(dir, "prices.sqlite");
+    const addressesPath = join(dir, "addresses.txt");
+    const outDir = join(dir, "out");
+    const cachePath = join(dir, "4byte.json");
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const tradeTs = nowSec - 3600;
+    makePriceDb(priceDbPath, [{ asset: "ETH", ts: tradeTs - 60, close: 2000 }]);
+    const store = Store.open(dbPath);
+    const txHash = txHashOf(3);
+    store.upsertTrade({
+      network: "eth",
+      wallet: WALLET,
+      txHash,
+      blockNumber: 300,
+      blockTimestamp: tradeTs,
+      source: "blockscout",
+      method: "0x12345678",
+    });
+    store.upsertLeg({
+      network: "eth",
+      wallet: WALLET,
+      txHash,
+      direction: "in",
+      token: WETH,
+      symbol: "WETH",
+      decimals: 18,
+      amountBaseUnits: 1_000_000_000_000_000_000n,
+      usdValue: null,
+    });
+    store.close();
+    writeFileSync(addressesPath, `${WALLET}\n`, "utf8");
+    writeFileSync(
+      cachePath,
+      `${JSON.stringify({ "0x12345678": "swapExactTokensForTokens" })}\n`,
+      "utf8",
+    );
+
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (() => {
+      throw new Error("network should not be called");
+    }) as unknown as typeof fetch;
+    try {
+      const result = await runMain([
+        "enrich",
+        "--network",
+        "eth",
+        "--addresses-file",
+        addressesPath,
+        "--db",
+        dbPath,
+        "--out",
+        outDir,
+        "--price-db",
+        priceDbPath,
+        "--no-native",
+        "--decode-methods",
+        "--method-cache",
+        cachePath,
+      ]);
+      expect(result.code, result.stderr).toBe(0);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    const record = JSON.parse(
+      readFileSync(join(outDir, "trade-records.jsonl"), "utf8").trim(),
+    );
+    expect(record.method).toBe("0x12345678");
+    expect(record.methodLabel).toBe("swapExactTokensForTokens");
+
+    const after = Store.open(dbPath);
+    try {
+      const trades = after.listTradesInWindow("eth", WALLET, 0, Number.MAX_SAFE_INTEGER);
+      expect(trades[0]!.method).toBe("swapExactTokensForTokens");
+    } finally {
+      after.close();
+    }
+  });
+
+  test("parseCliArgs accepts valueless enrich boolean flags", () => {
+    const parsed = parseCliArgs([
+      "enrich",
+      "--network",
+      "eth",
+      "--no-native",
+      "--force",
+      "--decode-methods",
+    ]);
+    expect(parsed.command).toBe("enrich");
+    expect(parsed.flags).toMatchObject({
+      network: "eth",
+      "no-native": "true",
+      force: "true",
+      "decode-methods": "true",
+    });
+  });
+
+  test("missing price db file fails clearly", async () => {
+    const dir = makeTempDir();
+    const dbPath = join(dir, "recon.db");
+    const addressesPath = join(dir, "addresses.txt");
+    const outDir = join(dir, "out");
+    writeFileSync(addressesPath, `${WALLET}\n`, "utf8");
+
+    const result = await runMain([
+      "enrich",
+      "--network",
+      "eth",
+      "--addresses-file",
+      addressesPath,
+      "--db",
+      dbPath,
+      "--out",
+      outDir,
+      "--price-db",
+      join(dir, "missing.sqlite"),
+      "--no-native",
+    ]);
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain("price db not found");
+  });
+});

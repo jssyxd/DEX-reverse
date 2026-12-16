@@ -5,7 +5,7 @@
  * output directory; one summary JSON line goes to stdout on success.
  */
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { BLOCKSCOUT_HOSTS, isNetwork, NETWORKS, type Network } from "../src/chains";
 import { candidateId, parseAddress } from "../src/domain/ids";
 import type { Address } from "../src/domain/types";
@@ -17,11 +17,20 @@ import {
   type WalletCoverage,
 } from "../src/recon/history";
 import {
+  enrichWallet,
+  openPriceDb,
+  renderTradeRecordLine,
+  type EnrichedTradeRecord,
+  type NativeTransfer,
+  type SqlitePriceLookup,
+} from "../src/recon/enrich";
+import {
   renderChainSummaryLog,
   writeWalletLog,
   type ChainSummaryRow,
 } from "../src/recon/log";
 import { ChainHistory } from "../src/sources/chain-history";
+import { NativeHistory, type TxHint } from "../src/sources/native-history";
 import { GeckoTerminalPrice } from "../src/sources/price";
 import { ClassifyStage } from "../src/stages/classify";
 import { Store } from "../src/store/store";
@@ -50,10 +59,15 @@ Commands:
   classify --network <net> --addresses-file <path> --db <path> [--limit <n>]
   log      --network <net> --addresses-file <path> --db <path> --out <dir>
            [--since-days 730] [--tier <n>] [--limit <n>] [--offset <n>]
+  enrich   --network <net> --addresses-file <path> --db <path> --out <dir>
+           [--price-db <path>] [--since-days 730] [--limit <n>] [--offset <n>]
+           [--force] [--no-native] [--decode-methods] [--method-cache <path>]
 
 Common:
   --help   Print this usage and exit 0.
 `;
+
+const VALUELESS_FLAGS = new Set(["force", "no-native", "decode-methods"]);
 
 interface ParsedArgs {
   command: string | null;
@@ -83,7 +97,7 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
         name = token.slice(2);
         const next = argv[i + 1];
         if (next === undefined || next.startsWith("--")) {
-          if (name === "force") {
+          if (VALUELESS_FLAGS.has(name)) {
             flags[name] = "true";
             continue;
           }
@@ -204,6 +218,11 @@ function requireNetwork(flags: Record<string, string>): Network {
 
 function printSummary(payload: Record<string, unknown>): void {
   process.stdout.write(`${JSON.stringify(payload)}\n`);
+}
+
+function boolFlag(flags: Record<string, string>, name: string): boolean {
+  const raw = flags[name];
+  return raw === "true" || raw === "1";
 }
 
 function errorMessage(error: unknown): string {
@@ -592,6 +611,453 @@ function runLog(network: Network, flags: Record<string, string>): void {
   });
 }
 
+const METHOD_SELECTOR = /^0x[0-9a-fA-F]{8}$/;
+const OPENCHAIN_LOOKUP_URL =
+  "https://api.openchain.xyz/signature-database/v1/lookup";
+const OPENCHAIN_TIMEOUT_MS = 20_000;
+
+interface EnrichRibRow {
+  network: Network;
+  wallet: string;
+  records: number;
+  updatedTrades: number;
+  updatedLegs: number;
+  sources: string[];
+  errors: string[];
+  complete: boolean;
+  at: number;
+  skipped: boolean;
+}
+
+function readMethodCache(path: string): Record<string, string> {
+  const cache: Record<string, string> = {};
+  try {
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return cache;
+    }
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof value === "string" && value !== "") {
+        cache[key.toLowerCase()] = value;
+      }
+    }
+  } catch {
+    // Missing or corrupt cache is treated as empty.
+  }
+  return cache;
+}
+
+function writeMethodCache(path: string, cache: Record<string, string>): void {
+  try {
+    const parent = dirname(path);
+    if (parent !== "." && parent !== "") mkdirSync(parent, { recursive: true });
+    writeFileSync(path, `${JSON.stringify(cache, null, 2)}\n`, "utf8");
+  } catch {
+    // Cache write failures never fail the run.
+  }
+}
+
+async function resolveMethodLabels(
+  store: Store,
+  network: Network,
+  wallets: Address[],
+  sinceSec: number,
+  untilSec: number,
+  cachePath: string,
+): Promise<Map<string, string>> {
+  const labels = new Map<string, string>();
+  const selectors = new Set<string>();
+  for (const wallet of wallets) {
+    for (const trade of store.listTradesInWindow(network, wallet, sinceSec, untilSec)) {
+      const method = trade.method;
+      if (method !== null && METHOD_SELECTOR.test(method)) {
+        selectors.add(method.toLowerCase());
+      }
+    }
+  }
+  if (selectors.size === 0) return labels;
+
+  const cache = readMethodCache(cachePath);
+  const uncached: string[] = [];
+  for (const selector of selectors) {
+    const cached = cache[selector];
+    if (cached !== undefined && cached !== "") labels.set(selector, cached);
+    else uncached.push(selector);
+  }
+
+  let changed = false;
+  for (let start = 0; start < uncached.length; start += 50) {
+    const chunk = uncached.slice(start, start + 50);
+    try {
+      const query = chunk.map((selector) => encodeURIComponent(selector)).join(",");
+      const response = await fetch(`${OPENCHAIN_LOOKUP_URL}?function=${query}&filter=true`, {
+        signal: AbortSignal.timeout(OPENCHAIN_TIMEOUT_MS),
+      });
+      if (!response.ok) continue;
+      const body = (await response.json()) as unknown;
+      if (body === null || typeof body !== "object") continue;
+      const envelope = body as { ok?: unknown; result?: unknown };
+      if (envelope.ok !== true) continue;
+      const result = envelope.result as { function?: unknown } | undefined;
+      const functions = result?.function;
+      if (functions === null || typeof functions !== "object") continue;
+      const table = functions as Record<string, unknown>;
+      for (const selector of chunk) {
+        const entries = table[selector] ?? table[selector.slice(2)];
+        if (!Array.isArray(entries) || entries.length === 0) continue;
+        const list = entries.filter(
+          (entry): entry is Record<string, unknown> =>
+            entry !== null && typeof entry === "object",
+        );
+        if (list.length === 0) continue;
+        const picked = list.find((entry) => entry.filtered === false) ?? list[0]!;
+        const name = picked.name;
+        if (typeof name !== "string" || name === "") continue;
+        cache[selector] = name;
+        labels.set(selector, name);
+        changed = true;
+      }
+    } catch {
+      // Decode failures keep the selector and never fail the run.
+    }
+  }
+
+  if (changed) writeMethodCache(cachePath, cache);
+  return labels;
+}
+
+function hashKey(network: Network, txHash: string): string {
+  return network === "solana" ? txHash : txHash.toLowerCase();
+}
+
+async function runEnrich(network: Network, flags: Record<string, string>): Promise<void> {
+  const addressesFile = requiredFlag(flags, "addresses-file");
+  const dbPath = requiredFlag(flags, "db");
+  const out = requiredFlag(flags, "out");
+  const sinceDays = intFlag(flags, "since-days", { fallback: 730, min: 0 });
+  const limit = optionalIntFlag(flags, "limit", 0);
+  const offset = optionalIntFlag(flags, "offset", 0) ?? 0;
+  const force = boolFlag(flags, "force");
+  const noNative = boolFlag(flags, "no-native");
+  const decodeMethods = boolFlag(flags, "decode-methods");
+  const methodCachePath = flags["method-cache"] ?? ".cache/4byte.json";
+  const explicitPriceDb = flags["price-db"];
+  const envPriceDb = process.env.RECON_PRICE_DB;
+  const priceDbPath =
+    explicitPriceDb !== undefined && explicitPriceDb !== ""
+      ? explicitPriceDb
+      : envPriceDb !== undefined && envPriceDb !== ""
+        ? envPriceDb
+        : undefined;
+  const addresses = readAddressesFile(addressesFile, limit, offset);
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const untilSec = nowSec;
+  const sinceSec = nowSec - sinceDays * 86400;
+
+  mkdirSync(out, { recursive: true });
+
+  const store = Store.open(dbPath);
+  let prices: SqlitePriceLookup | undefined;
+  try {
+    if (priceDbPath !== undefined) {
+      prices = openPriceDb(priceDbPath, { maxAgeSec: 1800 });
+    }
+    const history = noNative ? null : new NativeHistory();
+
+    const parsed = addresses.map((raw) => {
+      try {
+        return { raw, wallet: parseAddress(raw, network), error: null };
+      } catch (error) {
+        return { raw, wallet: null, error: errorMessage(error) };
+      }
+    });
+
+    let methodLabels: Map<string, string> | undefined;
+    if (decodeMethods) {
+      const wallets = parsed
+        .map((entry) => entry.wallet)
+        .filter((wallet): wallet is Address => wallet !== null);
+      methodLabels = await resolveMethodLabels(
+        store,
+        network,
+        wallets,
+        sinceSec,
+        untilSec,
+        methodCachePath,
+      );
+    }
+
+    const rows: EnrichRibRow[] = [];
+    const allRecords: EnrichedTradeRecord[] = [];
+
+    for (const entry of parsed) {
+      if (entry.wallet === null) {
+        rows.push({
+          network,
+          wallet: entry.raw,
+          records: 0,
+          updatedTrades: 0,
+          updatedLegs: 0,
+          sources: [],
+          errors: [entry.error ?? "invalid address"],
+          complete: false,
+          at: nowSec,
+          skipped: false,
+        });
+        continue;
+      }
+      const wallet = entry.wallet;
+      const scope = `recon-enrich:${network}:${wallet}`;
+      const priorText = store.getCursor(scope);
+      let priorComplete = false;
+      if (priorText !== null) {
+        try {
+          const prior = JSON.parse(priorText) as { complete?: unknown };
+          priorComplete = prior?.complete === true;
+        } catch {
+          priorComplete = false;
+        }
+      }
+
+      if (!force && priorComplete) {
+        const result = enrichWallet(store, {
+          network,
+          wallet,
+          sinceSec,
+          untilSec,
+          prices,
+          methodLabels,
+          persist: false,
+          nativeTransfers: [],
+        });
+        allRecords.push(...result.records);
+        rows.push({
+          network,
+          wallet,
+          records: result.records.length,
+          updatedTrades: 0,
+          updatedLegs: 0,
+          sources: [],
+          errors: [],
+          complete: true,
+          at: nowSec,
+          skipped: true,
+        });
+        continue;
+      }
+
+      let sources: string[] = [];
+      let errors: string[] = [];
+      try {
+        const trades = store.listTradesInWindow(
+          network,
+          wallet,
+          sinceSec,
+          untilSec,
+        );
+        const txHints: TxHint[] = [];
+        const hintTs = new Map<string, number>();
+        for (const trade of trades) {
+          if (trade.legs.length === 0) continue;
+          const key = hashKey(network, trade.txHash);
+          if (hintTs.has(key)) continue;
+          txHints.push({ txHash: trade.txHash, blockTimestamp: trade.blockTimestamp });
+          hintTs.set(key, trade.blockTimestamp);
+        }
+
+        const nativeTransfers: NativeTransfer[] = [];
+        if (history !== null) {
+          const native = await history.walletNativeTransfers(network, wallet, txHints);
+          sources = native.sources;
+          errors = [...native.errors];
+          for (const tick of native.transfers) {
+            let blockTimestamp = tick.blockTimestamp;
+            if (blockTimestamp === null) {
+              const hint = hintTs.get(hashKey(network, tick.txHash));
+              if (hint === undefined) continue;
+              blockTimestamp = hint;
+            }
+            nativeTransfers.push({
+              network: tick.network,
+              wallet: tick.wallet,
+              txHash: tick.txHash,
+              blockNumber: tick.blockNumber,
+              blockTimestamp,
+              from: tick.from,
+              to: tick.to,
+              valueBaseUnits: tick.valueBaseUnits,
+              isError: tick.isError,
+            });
+          }
+        }
+
+        const result = enrichWallet(store, {
+          network,
+          wallet,
+          sinceSec,
+          untilSec,
+          prices,
+          methodLabels,
+          nativeTransfers,
+        });
+        allRecords.push(...result.records);
+        const complete = errors.length === 0;
+        rows.push({
+          network,
+          wallet,
+          records: result.records.length,
+          updatedTrades: result.updatedTrades,
+          updatedLegs: result.updatedLegs,
+          sources,
+          errors,
+          complete,
+          at: nowSec,
+          skipped: false,
+        });
+        if (!(priorComplete && !complete)) {
+          store.setCursor(
+            scope,
+            JSON.stringify({
+              complete,
+              at: nowSec,
+              records: result.records.length,
+              updatedTrades: result.updatedTrades,
+              updatedLegs: result.updatedLegs,
+              sources,
+              errors,
+            }),
+          );
+        }
+      } catch (error) {
+        errors = [...errors, errorMessage(error)];
+        rows.push({
+          network,
+          wallet,
+          records: 0,
+          updatedTrades: 0,
+          updatedLegs: 0,
+          sources,
+          errors,
+          complete: false,
+          at: nowSec,
+          skipped: false,
+        });
+        if (!priorComplete) {
+          store.setCursor(
+            scope,
+            JSON.stringify({
+              complete: false,
+              at: nowSec,
+              records: 0,
+              updatedTrades: 0,
+              updatedLegs: 0,
+              sources,
+              errors,
+            }),
+          );
+        }
+      }
+    }
+
+    const recordLines = allRecords.map(renderTradeRecordLine);
+    writeFileSync(
+      join(out, "trade-records.jsonl"),
+      recordLines.length > 0 ? `${recordLines.join("\n")}\n` : "",
+      "utf8",
+    );
+
+    const stage = new ClassifyStage(store);
+    const logRows: ChainSummaryRow[] = [];
+    parsed.forEach((entry, index) => {
+      if (entry.wallet === null) return;
+      const wallet = entry.wallet;
+      try {
+        stage.run(network, wallet);
+      } catch {
+        // Classification is best effort for log rendering; keep going.
+      }
+      const trades = store.listTradesInWindow(network, wallet, sinceSec, untilSec);
+      const events = trades.length;
+      const oldestTs = events > 0 ? trades[0]!.blockTimestamp : null;
+      const newestTs = events > 0 ? trades[events - 1]!.blockTimestamp : null;
+      const verdict = store.getVerdict(candidateId(network, wallet));
+      const logFile = `logs/${network}__${wallet}.log`;
+      if (events > 0) {
+        writeWalletLog(
+          store,
+          network,
+          wallet,
+          { sinceSec, untilSec, generatedAtSec: nowSec },
+          join(out, logFile),
+        );
+      }
+      logRows.push({
+        wallet,
+        rank: offset + index + 1,
+        events,
+        oldestTs,
+        newestTs,
+        classification: verdict?.classification,
+        confidence: verdict?.confidence,
+        logFile: events > 0 ? logFile : undefined,
+      });
+    });
+
+    const logsDir = join(out, "logs");
+    mkdirSync(logsDir, { recursive: true });
+    const summaryText = renderChainSummaryLog(logRows, {
+      network,
+      target: logRows.length,
+      generatedAtSec: nowSec,
+      sinceSec,
+      untilSec,
+    });
+    writeFileSync(join(logsDir, `${network}__summary.log`), summaryText, "utf8");
+
+    const enrichmentLines = rows.map((row) => JSON.stringify(row));
+    writeFileSync(
+      join(out, "enrichment.jsonl"),
+      enrichmentLines.length > 0 ? `${enrichmentLines.join("\n")}\n` : "",
+      "utf8",
+    );
+
+    let updatedTrades = 0;
+    let updatedLegs = 0;
+    let errors = 0;
+    for (const row of rows) {
+      updatedTrades += row.updatedTrades;
+      updatedLegs += row.updatedLegs;
+      errors += row.errors.length;
+    }
+    let pricedRecords = 0;
+    let swapRecords = 0;
+    for (const record of allRecords) {
+      if (record.volumeUsd !== null) pricedRecords += 1;
+      if (record.action === "swap") swapRecords += 1;
+    }
+
+    printSummary({
+      command: "enrich",
+      network,
+      wallets: addresses.length,
+      records: allRecords.length,
+      updatedTrades,
+      updatedLegs,
+      pricedRecords,
+      swapRecords,
+      errors,
+      out,
+    });
+  } finally {
+    try {
+      prices?.close();
+    } finally {
+      store.close();
+    }
+  }
+}
+
 export async function main(argv: string[]): Promise<number> {
   try {
     const { command, flags, help } = parseCliArgs(argv);
@@ -646,6 +1112,25 @@ export async function main(argv: string[]): Promise<number> {
         assertKnownFlags(flags, ["network", "addresses-file", "db", "limit"]);
         const network = requireNetwork(flags);
         runClassify(network, flags);
+        return 0;
+      }
+      case "enrich": {
+        assertKnownFlags(flags, [
+          "network",
+          "addresses-file",
+          "db",
+          "out",
+          "price-db",
+          "since-days",
+          "limit",
+          "offset",
+          "force",
+          "no-native",
+          "decode-methods",
+          "method-cache",
+        ]);
+        const network = requireNetwork(flags);
+        await runEnrich(network, flags);
         return 0;
       }
       case "log": {
