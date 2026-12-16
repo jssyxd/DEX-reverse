@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { parseAddress, parseTxHash } from "../src/domain/ids";
 import type { TokenAddress } from "../src/domain/types";
 import { Store } from "../src/store/store";
-import { readAddressesFile } from "../tools/recon";
+import { main, parseCliArgs, readAddressesFile } from "../tools/recon";
 
 const WALLET = parseAddress("0x5b43453fce04b92e190f391a83136bfbecedefd1", "eth");
 const WETH = "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2" as TokenAddress;
@@ -141,5 +141,162 @@ describe("recon CLI log command", () => {
     expect(summaryLog).toContain("====");
     expect(summaryLog).toContain("目标 Tier 10");
     expect(summaryLog).toContain(WALLET);
+  });
+});
+
+async function runMain(argv: string[]): Promise<{
+  code: number;
+  stdout: string;
+  stderr: string;
+}> {
+  const out: string[] = [];
+  const err: string[] = [];
+  const originalOut = process.stdout.write;
+  const originalErr = process.stderr.write;
+  process.stdout.write = ((chunk: string | Uint8Array): boolean => {
+    out.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
+    return true;
+  }) as typeof process.stdout.write;
+  process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+    err.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    const code = await main(argv);
+    return { code, stdout: out.join(""), stderr: err.join("") };
+  } finally {
+    process.stdout.write = originalOut;
+    process.stderr.write = originalErr;
+  }
+}
+
+describe("recon CLI discover source flags", () => {
+  test("accepts the new source and holder flags", () => {
+    const parsed = parseCliArgs([
+      "discover",
+      "--network",
+      "eth",
+      "--out",
+      "data/out",
+      "--source",
+      "holders",
+      "--holder-tokens",
+      `${WETH},0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`,
+      "--holder-pages",
+      "5",
+    ]);
+    expect(parsed.command).toBe("discover");
+    expect(parsed.flags).toMatchObject({
+      network: "eth",
+      out: "data/out",
+      source: "holders",
+      "holder-tokens": `${WETH},0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`,
+      "holder-pages": "5",
+    });
+  });
+
+  test("requires --max-pools only for pool discovery", async () => {
+    const dir = makeTempDir();
+    const pools = await runMain([
+      "discover",
+      "--network",
+      "eth",
+      "--out",
+      join(dir, "pools"),
+    ]);
+    expect(pools.code).toBe(1);
+    expect(pools.stderr).toContain("missing required flag --max-pools");
+
+    const holders = await runMain([
+      "discover",
+      "--network",
+      "solana",
+      "--source",
+      "holders",
+      "--out",
+      join(dir, "holders"),
+      "--holder-tokens",
+      WETH,
+    ]);
+    expect(holders.code).toBe(1);
+    expect(holders.stderr).toContain("Blockscout");
+    expect(holders.stderr).not.toContain("max-pools");
+  });
+
+  test("holder discovery writes discovery.json and tier files, ignoring --db", async () => {
+    const dir = makeTempDir();
+    const outDir = join(dir, "out");
+    const dbPath = join(dir, "recon.db");
+    const otherWallet = `0x${"2".repeat(40)}`;
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = ((input: unknown) => {
+      const url =
+        typeof input === "string"
+          ? input
+          : input instanceof URL
+            ? input.href
+            : input instanceof Request
+              ? input.url
+              : String(input);
+      expect(url).toBe(
+        `https://eth.blockscout.com/api/v2/tokens/${WETH}/holders`,
+      );
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            items: [
+              { address: { hash: WALLET, is_contract: false } },
+              { address: { hash: otherWallet, is_contract: true } },
+            ],
+            next_page_params: null,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+    }) as typeof fetch;
+    try {
+      const result = await runMain([
+        "discover",
+        "--network",
+        "eth",
+        "--source",
+        "holders",
+        "--out",
+        outDir,
+        "--db",
+        dbPath,
+        "--holder-tokens",
+        WETH,
+        "--holder-pages",
+        "1",
+        "--targets",
+        "1,5",
+        "--min-interval-ms",
+        "0",
+      ]);
+      expect(result.code, result.stderr).toBe(0);
+      expect(JSON.parse(result.stdout.trim())).toEqual({
+        command: "discover",
+        network: "eth",
+        source: "holders",
+        uniqueWallets: 1,
+        tierReached: { "1": true, "5": false },
+        out: outDir,
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    expect(existsSync(dbPath)).toBe(false);
+    expect(existsSync(join(outDir, "discovery.json"))).toBe(true);
+    const report = JSON.parse(readFileSync(join(outDir, "discovery.json"), "utf8"));
+    expect(report.source).toBe("holders");
+    expect(report.uniqueWallets).toBe(1);
+    expect(readFileSync(join(outDir, "addresses", "tier-1.txt"), "utf8")).toBe(
+      `${WALLET}\n`,
+    );
+    expect(readFileSync(join(outDir, "addresses", "tier-5.txt"), "utf8")).toBe(
+      `${WALLET}\n`,
+    );
   });
 });

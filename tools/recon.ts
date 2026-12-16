@@ -6,10 +6,11 @@
  */
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isNetwork, NETWORKS, type Network } from "../src/chains";
+import { BLOCKSCOUT_HOSTS, isNetwork, NETWORKS, type Network } from "../src/chains";
 import { candidateId, parseAddress } from "../src/domain/ids";
 import type { Address } from "../src/domain/types";
 import { discoverTiers, persistDiscoveredTrades } from "../src/recon/discover";
+import { discoverHolderTiers } from "../src/recon/holders";
 import {
   fetchWalletWindow,
   type DeepHistoryOptions,
@@ -27,11 +28,20 @@ import { Store } from "../src/store/store";
 
 class CliError extends Error {}
 
+const DEFAULT_HOLDER_TOKENS = [
+  "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", // USDC
+  "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2", // WETH
+  "0x514910771af9ca656af840dff83e8264ecf986ca", // LINK
+  "0x1f9840a85d5af5bf1d1762f925bdaddc4201f984", // UNI
+];
+
 const USAGE = `Usage: bun run tools/recon.ts <command> [flags]
 
 Commands:
-  discover --network <net> --max-pools <n> --out <dir> [--db <path>]
+  discover --network <net> --out <dir> [--source pools|holders]
+           [--max-pools <n>] [--db <path>]
            [--targets 10,100,1000,2000] [--min-interval-ms <n>]
+           [--holder-tokens <csv>] [--holder-pages 4]
   history  --network <net> --addresses-file <path> --db <path> --out <dir>
            [--since-days 730] [--max-flow-pages 20] [--max-tx-pages 20]
            [--max-records <n>] [--limit <n>] [--offset <n>]
@@ -227,7 +237,11 @@ function failureCoverage(
 }
 
 async function runDiscover(network: Network, flags: Record<string, string>): Promise<void> {
-  const maxPools = intFlag(flags, "max-pools", { min: 0 });
+  const sourceRaw = flags.source ?? "pools";
+  if (sourceRaw !== "pools" && sourceRaw !== "holders") {
+    throw new CliError(`--source must be pools or holders (got: ${sourceRaw})`);
+  }
+  const source = sourceRaw;
   const out = requiredFlag(flags, "out");
   let targets: number[] | undefined;
   if (flags.targets !== undefined) {
@@ -246,23 +260,52 @@ async function runDiscover(network: Network, flags: Record<string, string>): Pro
   }
   const minIntervalMs = numberFlag(flags, "min-interval-ms", { min: 0 });
 
-  const dbPath = flags.db;
-  const store = dbPath ? Store.open(dbPath) : null;
   let report;
-  try {
-    report = await discoverTiers({
+  if (source === "pools") {
+    const maxPools = intFlag(flags, "max-pools", { min: 0 });
+    const dbPath = flags.db;
+    const store = dbPath ? Store.open(dbPath) : null;
+    try {
+      report = await discoverTiers({
+        network,
+        targets,
+        maxPools,
+        minIntervalMs,
+        onTrades: store
+          ? (trades, context) => {
+              persistDiscoveredTrades(store, context.network, context.pool, trades);
+            }
+          : undefined,
+      });
+    } finally {
+      store?.close();
+    }
+  } else {
+    if (BLOCKSCOUT_HOSTS[network] === undefined) {
+      throw new CliError(
+        `network ${network} has no Blockscout host; holder discovery requires one`,
+      );
+    }
+    let tokens: string[];
+    if (flags["holder-tokens"] !== undefined) {
+      tokens = flags["holder-tokens"]
+        .split(",")
+        .map((part) => part.trim())
+        .filter((part) => part !== "");
+      if (tokens.length === 0) {
+        throw new CliError("--holder-tokens must list at least one token");
+      }
+    } else {
+      tokens = [...DEFAULT_HOLDER_TOKENS];
+    }
+    const pages = intFlag(flags, "holder-pages", { fallback: 4, min: 1 });
+    report = await discoverHolderTiers({
       network,
+      tokens,
+      pages,
       targets,
-      maxPools,
       minIntervalMs,
-      onTrades: store
-        ? (trades, context) => {
-            persistDiscoveredTrades(store, context.network, context.pool, trades);
-          }
-        : undefined,
     });
-  } finally {
-    store?.close();
   }
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, "discovery.json"), `${JSON.stringify(report, null, 2)}\n`, "utf8");
@@ -280,6 +323,7 @@ async function runDiscover(network: Network, flags: Record<string, string>): Pro
   printSummary({
     command: "discover",
     network,
+    source: report.source,
     uniqueWallets: report.uniqueWallets,
     tierReached,
     out,
@@ -353,7 +397,7 @@ async function runHistory(network: Network, flags: Record<string, string>): Prom
 
   const store = Store.open(dbPath);
   try {
-    const history = new ChainHistory(store);
+    const history = new ChainHistory(store, { sinceSec });
     const prices = new GeckoTerminalPrice({ budget: priceBudget });
     const worker = async (): Promise<void> => {
       while (true) {
@@ -569,6 +613,9 @@ export async function main(argv: string[]): Promise<number> {
           "db",
           "targets",
           "min-interval-ms",
+          "source",
+          "holder-tokens",
+          "holder-pages",
         ]);
         const network = requireNetwork(flags);
         await runDiscover(network, flags);

@@ -46,6 +46,8 @@ export interface ChainHistoryOptions {
   rpc?: WalletFlowSource;
   /** Override the Solana path, for a test. */
   solana?: WalletFlowSource & WalletTxSource;
+  /** History window cutoff carried into the Solana adapter. */
+  sinceSec?: number;
 }
 
 type Stream = "flows" | "txs";
@@ -148,7 +150,11 @@ export class ChainHistory implements WalletFlowSource, WalletTxSource {
       (RPC_HISTORY_NETWORKS.length > 0
         ? new RpcWalletFlows(tokensFromStore(store))
         : null);
-    this.solana = options.solana ?? new SolanaHistory();
+    this.solana =
+      options.solana ??
+      new SolanaHistory(
+        options.sinceSec !== undefined ? { sinceSec: options.sinceSec } : {},
+      );
   }
 
   /** Whether a chain has an explorer that can answer. */

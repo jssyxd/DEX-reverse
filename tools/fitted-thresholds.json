@@ -5,219 +5,21 @@
     "humans": 173
   },
   "shipped": {
-    "intervalCv": 2.699659980376012,
-    "sizeCv": 0,
-    "sizeConcentration": 0.6,
-    "hourEntropy": 0,
-    "tradesPerDay": 58.672875436554136,
-    "gasPriceCv": 0,
-    "methodDiversity": 0.978494623655914
-  },
-  "shippedEvaluation": {
-    "total": 318,
-    "correct": 172,
-    "accuracy": 0.8269230769230769,
-    "falseBot": 23,
-    "falseHuman": 13,
-    "insufficient": 110,
-    "mistakes": [
-      {
-        "address": "0x448c642074d7be4c5fc25929bb5536f772cd9d5c",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0xbbc29baacbabff12b503a79bb48f6741111542f6",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0x1c3b25019ed4e4876e7af7903cc3e1e23287c337",
-        "label": "bot",
-        "called": "human"
-      },
-      {
-        "address": "0x3f07566d6b5febfbd0b813b857bb388c2bd15569",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0x18e2d6073b5a78db03b13a890f1708a2acf65d96",
-        "label": "bot",
-        "called": "human"
-      },
-      {
-        "address": "0xf584f8728b874a6a5c7a8d4d387c9aae9172d621",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0x35efe9ced7d8e4fddf987636c9d6503446c6b1b9",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0xf3cd3e936aa40222267bce1b8b8806d92670eac0",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0xadf0dd0096f158db1335bcada1499a7e66ebf04c",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0xefeef8e968a0db92781ac7b3b7c821909ef10c88",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0xf2e3826923fdc5ebb7586f91fe116b9be7d4e1a5",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0x3cc936b795a188f0e246cbb2d74c5bd190aecf18",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0x2cff890f0378a11913b6129b2e97417a2c302680",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0x4553e3bc6327006a63c5aa4cdac887f66b6a433e",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0x894d55be079e7e19fe526ac22b0786b7afe18e7e",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0x33b7e8a405bfc66107726ed68019d4d10dcbf0af",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0xf197c6f2ac14d25ee2789a73e4847732c7f16bc9",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0x79dd9327352bcf1dd16941899705e97b61f4decb",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0xd072a5d8f322dd59db173603fbb6cbb61f3f3d28",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0xa87eb9f2e6edc1297c0bf99393235503cb8b5023",
-        "label": "bot",
-        "called": "human"
-      },
-      {
-        "address": "0xba73fe36ca2cb93414b9dfb557fb8e7547088924",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0xa5a5491bca93dd4c076e4906e79e7673f4a5a142",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0x370a7e2d300c14d79d4a7ee07aaca46c4b3012cf",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0x95c721f8a671b0a3a4a6b08e61be4ca308f859d5",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0xd5a809d6dbee62a34cf4106080c6e04b8d9ce285",
-        "label": "bot",
-        "called": "human"
-      },
-      {
-        "address": "0x4fa75ea1571010b0b6327fc39101be4baec37cce",
-        "label": "bot",
-        "called": "human"
-      },
-      {
-        "address": "0x5934e06498db785ff26807161ce9d09063231321",
-        "label": "bot",
-        "called": "human"
-      },
-      {
-        "address": "0xaff2dafc7ac5321859613c567c352aa1f369c961",
-        "label": "bot",
-        "called": "human"
-      },
-      {
-        "address": "0x6011b76b4b7badc0c4aa28a703a7eedc28334181",
-        "label": "bot",
-        "called": "human"
-      },
-      {
-        "address": "0x05917c2b4811e78deaa4f68f3900242acfb9beab",
-        "label": "bot",
-        "called": "human"
-      },
-      {
-        "address": "0xc91497f49294c27c42e246552765dff83401a590",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0xb18ee2312d3b91d58c1bc3b8febccffc87a3f23d",
-        "label": "bot",
-        "called": "human"
-      },
-      {
-        "address": "0x3ee92cd00993a4488ae153ab41ac7947cbcbc1de",
-        "label": "bot",
-        "called": "human"
-      },
-      {
-        "address": "0x0d984012f0cfe408ad81dc438a242b0970a29c72",
-        "label": "human",
-        "called": "bot"
-      },
-      {
-        "address": "0x11111215b72e894c60f24e91ac2c8ccb1d373911",
-        "label": "bot",
-        "called": "human"
-      },
-      {
-        "address": "0x2ada6836a3836e91e4be76f32646ded93399b346",
-        "label": "bot",
-        "called": "human"
-      }
-    ]
-  },
-  "fitted": {
-    "intervalCv": 2.699659980376012,
-    "sizeCv": 0,
-    "sizeConcentration": 0.6,
-    "hourEntropy": 0,
-    "tradesPerDay": 58.672875436554136,
+    "intervalCv": 1.155945436412283,
+    "sizeCv": 0.00037993414547210275,
+    "sizeConcentration": 1,
+    "hourEntropy": 0.32642377379345094,
+    "maxIdleHours": 23,
+    "tradesPerDay": 47.264770240700216,
     "gasPriceCv": 0,
     "methodDiversity": 0.9494949494949495
   },
-  "fittedEvaluation": {
+  "shippedEvaluation": {
     "total": 318,
-    "correct": 175,
-    "accuracy": 0.8413461538461539,
-    "falseBot": 26,
-    "falseHuman": 7,
+    "correct": 171,
+    "accuracy": 0.8221153846153846,
+    "falseBot": 28,
+    "falseHuman": 9,
     "insufficient": 110,
     "mistakes": [
       {
@@ -234,6 +36,11 @@
         "address": "0x1c3b25019ed4e4876e7af7903cc3e1e23287c337",
         "label": "bot",
         "called": "human"
+      },
+      {
+        "address": "0x549d835356d92983abb76e4cae639f7857963425",
+        "label": "human",
+        "called": "bot"
       },
       {
         "address": "0x3f07566d6b5febfbd0b813b857bb388c2bd15569",
@@ -301,6 +108,11 @@
         "called": "bot"
       },
       {
+        "address": "0x1157a2076b9bb22a85cc2c162f20fab3898f4101",
+        "label": "human",
+        "called": "bot"
+      },
+      {
         "address": "0x33b7e8a405bfc66107726ed68019d4d10dcbf0af",
         "label": "human",
         "called": "bot"
@@ -331,9 +143,19 @@
         "called": "bot"
       },
       {
+        "address": "0x63f6e86075e894ecf2351c2465fee33a375485af",
+        "label": "bot",
+        "called": "human"
+      },
+      {
         "address": "0xba73fe36ca2cb93414b9dfb557fb8e7547088924",
         "label": "human",
         "called": "bot"
+      },
+      {
+        "address": "0x00ae3b7e535d6e003132bf0000000000005d5e03",
+        "label": "bot",
+        "called": "human"
       },
       {
         "address": "0xa5a5491bca93dd4c076e4906e79e7673f4a5a142",
@@ -356,6 +178,11 @@
         "called": "human"
       },
       {
+        "address": "0xaa8931c0c59901ff39fa6c9a2e046dbc31907b4b",
+        "label": "bot",
+        "called": "human"
+      },
+      {
         "address": "0x6011b76b4b7badc0c4aa28a703a7eedc28334181",
         "label": "bot",
         "called": "human"
@@ -366,9 +193,209 @@
         "called": "bot"
       },
       {
-        "address": "0xb18ee2312d3b91d58c1bc3b8febccffc87a3f23d",
+        "address": "0x0d984012f0cfe408ad81dc438a242b0970a29c72",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x11111215b72e894c60f24e91ac2c8ccb1d373911",
         "label": "bot",
         "called": "human"
+      },
+      {
+        "address": "0x2ada6836a3836e91e4be76f32646ded93399b346",
+        "label": "bot",
+        "called": "human"
+      }
+    ]
+  },
+  "fitted": {
+    "intervalCv": 1.155945436412283,
+    "sizeCv": 0.00037993414547210275,
+    "sizeConcentration": 0.7272727272727273,
+    "hourEntropy": 0.32642377379345094,
+    "maxIdleHours": 23,
+    "tradesPerDay": 45.3514739229025,
+    "gasPriceCv": 0,
+    "methodDiversity": 0.9494949494949495
+  },
+  "fittedEvaluation": {
+    "total": 318,
+    "correct": 171,
+    "accuracy": 0.8221153846153846,
+    "falseBot": 28,
+    "falseHuman": 9,
+    "insufficient": 110,
+    "mistakes": [
+      {
+        "address": "0x448c642074d7be4c5fc25929bb5536f772cd9d5c",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0xbbc29baacbabff12b503a79bb48f6741111542f6",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x1c3b25019ed4e4876e7af7903cc3e1e23287c337",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0x549d835356d92983abb76e4cae639f7857963425",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x3f07566d6b5febfbd0b813b857bb388c2bd15569",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x18e2d6073b5a78db03b13a890f1708a2acf65d96",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0xf584f8728b874a6a5c7a8d4d387c9aae9172d621",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x35efe9ced7d8e4fddf987636c9d6503446c6b1b9",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0xf3cd3e936aa40222267bce1b8b8806d92670eac0",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0xadf0dd0096f158db1335bcada1499a7e66ebf04c",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0xefeef8e968a0db92781ac7b3b7c821909ef10c88",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0xf2e3826923fdc5ebb7586f91fe116b9be7d4e1a5",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x3cc936b795a188f0e246cbb2d74c5bd190aecf18",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x2cff890f0378a11913b6129b2e97417a2c302680",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x4553e3bc6327006a63c5aa4cdac887f66b6a433e",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x57757e3d981446d585af0d9ae4d7df6d64647806",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x894d55be079e7e19fe526ac22b0786b7afe18e7e",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x1157a2076b9bb22a85cc2c162f20fab3898f4101",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x33b7e8a405bfc66107726ed68019d4d10dcbf0af",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x47b0b75de341b8201e29cbc7647f8b109556fca0",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x9b57bccd5a3863eb4e18e5eb7ed3cf96162ef087",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0xf197c6f2ac14d25ee2789a73e4847732c7f16bc9",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x79dd9327352bcf1dd16941899705e97b61f4decb",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0xd072a5d8f322dd59db173603fbb6cbb61f3f3d28",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x63f6e86075e894ecf2351c2465fee33a375485af",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0xba73fe36ca2cb93414b9dfb557fb8e7547088924",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x00ae3b7e535d6e003132bf0000000000005d5e03",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0xa5a5491bca93dd4c076e4906e79e7673f4a5a142",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x370a7e2d300c14d79d4a7ee07aaca46c4b3012cf",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0x95c721f8a671b0a3a4a6b08e61be4ca308f859d5",
+        "label": "human",
+        "called": "bot"
+      },
+      {
+        "address": "0xaff2dafc7ac5321859613c567c352aa1f369c961",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0xaa8931c0c59901ff39fa6c9a2e046dbc31907b4b",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0x6011b76b4b7badc0c4aa28a703a7eedc28334181",
+        "label": "bot",
+        "called": "human"
+      },
+      {
+        "address": "0xc91497f49294c27c42e246552765dff83401a590",
+        "label": "human",
+        "called": "bot"
       },
       {
         "address": "0x0d984012f0cfe408ad81dc438a242b0970a29c72",
@@ -388,58 +415,85 @@
     ]
   },
   "heldOut": {
-    "fitted": 0.8019768194768195,
-    "shipped": 0.7549022274022275,
-    "improvement": 0.04707459207459208
+    "train": 222,
+    "test": 96,
+    "fitted": 0.8321205821205822,
+    "shipped": 0.8456340956340956,
+    "improvement": -0.013513513513513487,
+    "fittedAccuracy": 0.8095238095238095,
+    "shippedAccuracy": 0.8253968253968254
   },
   "readings": [
     {
       "name": "intervalCv",
-      "threshold": 2.699659980376012,
+      "threshold": 1.155945436412283,
       "higherIsBot": false,
-      "accuracy": 0.6955473098330242,
-      "carries": true
-    },
-    {
-      "name": "sizeCv",
-      "threshold": 0,
-      "higherIsBot": false,
-      "accuracy": 0.5,
+      "accuracy": 0.6226415094339622,
+      "separation": 0.20031891568666538,
+      "samples": 318,
       "carries": false
     },
     {
+      "name": "sizeCv",
+      "threshold": 0.00037993414547210275,
+      "higherIsBot": false,
+      "accuracy": 0.7358490566037735,
+      "separation": 0.44189754833565864,
+      "samples": 318,
+      "carries": true
+    },
+    {
       "name": "sizeConcentration",
-      "threshold": 0.6,
+      "threshold": 0.7272727272727273,
       "higherIsBot": true,
-      "accuracy": 0.5798701298701299,
+      "accuracy": 0.6069182389937107,
+      "separation": 0.14909308351604555,
+      "samples": 318,
       "carries": false
     },
     {
       "name": "hourEntropy",
-      "threshold": 0,
+      "threshold": 0.32642377379345094,
       "higherIsBot": false,
-      "accuracy": 0.5,
+      "accuracy": 0.5817610062893082,
+      "separation": 0.10285030894957159,
+      "samples": 318,
       "carries": false
+    },
+    {
+      "name": "maxIdleHours",
+      "threshold": 23,
+      "higherIsBot": false,
+      "accuracy": 0.7305699481865285,
+      "separation": 0.4498924731182796,
+      "samples": 193,
+      "carries": true
     },
     {
       "name": "tradesPerDay",
-      "threshold": 58.672875436554136,
+      "threshold": 45.3514739229025,
       "higherIsBot": true,
-      "accuracy": 0.5208719851576994,
+      "accuracy": 0.5943396226415094,
+      "separation": 0.1315527207494518,
+      "samples": 318,
       "carries": false
     },
     {
-      "name": "gasPriceCv",
-      "threshold": 0,
+      "name": "medianIntervalMs",
+      "threshold": 12000,
       "higherIsBot": false,
-      "accuracy": 0.5,
+      "accuracy": 0.550314465408805,
+      "separation": 0.018257923061590686,
+      "samples": 318,
       "carries": false
     },
     {
-      "name": "methodDiversity",
-      "threshold": 0.9494949494949495,
-      "higherIsBot": true,
-      "accuracy": 0.7354359925788497,
+      "name": "medianTradeUsd",
+      "threshold": 6.707804266833604,
+      "higherIsBot": false,
+      "accuracy": 0.6729559748427673,
+      "separation": 0.29838548933625675,
+      "samples": 318,
       "carries": true
     }
   ]

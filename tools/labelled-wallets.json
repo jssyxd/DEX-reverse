@@ -47,7 +47,8 @@
         "sampleSpanSeconds": 30004776,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 0.967741935483871
+        "methodDiversity": 0.967741935483871,
+        "maxIdleHours": null
       }
     },
     {
@@ -73,7 +74,8 @@
         "sampleSpanSeconds": 73032,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -99,7 +101,8 @@
         "sampleSpanSeconds": 133464,
         "pairedTradeCount": 0,
         "gasPriceCv": 1.4800638533581179,
-        "methodDiversity": 0.78
+        "methodDiversity": 0.78,
+        "maxIdleHours": null
       }
     },
     {
@@ -125,7 +128,8 @@
         "sampleSpanSeconds": 6128856,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -151,7 +155,8 @@
         "sampleSpanSeconds": 9004968,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -177,7 +182,8 @@
         "sampleSpanSeconds": 6183408,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -203,7 +209,8 @@
         "sampleSpanSeconds": 2071404,
         "pairedTradeCount": 11,
         "gasPriceCv": 0.40283632007295617,
-        "methodDiversity": 0.5454545454545454
+        "methodDiversity": 0.5454545454545454,
+        "maxIdleHours": null
       }
     },
     {
@@ -229,7 +236,8 @@
         "sampleSpanSeconds": 7401996,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -255,7 +263,8 @@
         "sampleSpanSeconds": 6183384,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -281,7 +290,8 @@
         "sampleSpanSeconds": 108948,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.9364712923508008,
-        "methodDiversity": 0.6122448979591837
+        "methodDiversity": 0.6122448979591837,
+        "maxIdleHours": null
       }
     },
     {
@@ -307,7 +317,8 @@
         "sampleSpanSeconds": 123864,
         "pairedTradeCount": 0,
         "gasPriceCv": 1.1476429824809165,
-        "methodDiversity": 0.75
+        "methodDiversity": 0.75,
+        "maxIdleHours": null
       }
     },
     {
@@ -333,7 +344,8 @@
         "sampleSpanSeconds": 7556544,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 0.99
+        "methodDiversity": 0.99,
+        "maxIdleHours": null
       }
     },
     {
@@ -359,7 +371,8 @@
         "sampleSpanSeconds": 48231324,
         "pairedTradeCount": 0,
         "gasPriceCv": 1.9293010815387135,
-        "methodDiversity": 0.79
+        "methodDiversity": 0.79,
+        "maxIdleHours": null
       }
     },
     {
@@ -385,7 +398,8 @@
         "sampleSpanSeconds": 192624,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.6655492941520169,
-        "methodDiversity": 0.9347826086956522
+        "methodDiversity": 0.9347826086956522,
+        "maxIdleHours": null
       }
     },
     {
@@ -411,7 +425,8 @@
         "sampleSpanSeconds": 1688880,
         "pairedTradeCount": 0,
         "gasPriceCv": 2.2925505913706603,
-        "methodDiversity": 0.5061728395061729
+        "methodDiversity": 0.5061728395061729,
+        "maxIdleHours": null
       }
     },
     {
@@ -437,7 +452,8 @@
         "sampleSpanSeconds": 2254416,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -463,7 +479,8 @@
         "sampleSpanSeconds": 278556,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.8039371164358833,
-        "methodDiversity": 0.9795918367346939
+        "methodDiversity": 0.9795918367346939,
+        "maxIdleHours": null
       }
     },
     {
@@ -489,7 +506,8 @@
         "sampleSpanSeconds": 73224,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.1255958306749852,
-        "methodDiversity": 0.7676767676767676
+        "methodDiversity": 0.7676767676767676,
+        "maxIdleHours": null
       }
     },
     {
@@ -515,7 +533,8 @@
         "sampleSpanSeconds": 261468,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.8152877801547727,
-        "methodDiversity": 0.8658536585365854
+        "methodDiversity": 0.8658536585365854,
+        "maxIdleHours": null
       }
     },
     {
@@ -541,7 +560,8 @@
         "sampleSpanSeconds": 5797908,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9595959595959596
+        "methodDiversity": 0.9595959595959596,
+        "maxIdleHours": null
       }
     },
     {
@@ -567,7 +587,8 @@
         "sampleSpanSeconds": 9412476,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -593,7 +614,8 @@
         "sampleSpanSeconds": 26228304,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9830508474576272
+        "methodDiversity": 0.9830508474576272,
+        "maxIdleHours": null
       }
     },
     {
@@ -619,7 +641,8 @@
         "sampleSpanSeconds": 603624,
         "pairedTradeCount": 0,
         "gasPriceCv": 1.0458141166078854,
-        "methodDiversity": 0.953125
+        "methodDiversity": 0.953125,
+        "maxIdleHours": null
       }
     },
     {
@@ -645,7 +668,8 @@
         "sampleSpanSeconds": 17898588,
         "pairedTradeCount": 8,
         "gasPriceCv": 0.5388588073984607,
-        "methodDiversity": 0.5
+        "methodDiversity": 0.5,
+        "maxIdleHours": null
       }
     },
     {
@@ -671,7 +695,8 @@
         "sampleSpanSeconds": 160032,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -697,7 +722,8 @@
         "sampleSpanSeconds": 97496388,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9722222222222222
+        "methodDiversity": 0.9722222222222222,
+        "maxIdleHours": null
       }
     },
     {
@@ -723,7 +749,8 @@
         "sampleSpanSeconds": 165264,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -749,7 +776,8 @@
         "sampleSpanSeconds": 2128152,
         "pairedTradeCount": 0,
         "gasPriceCv": 1.3931838716362652,
-        "methodDiversity": 0.9387755102040817
+        "methodDiversity": 0.9387755102040817,
+        "maxIdleHours": null
       }
     },
     {
@@ -775,7 +803,8 @@
         "sampleSpanSeconds": 7968,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -801,7 +830,8 @@
         "sampleSpanSeconds": 5551344,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.8613455613150487,
-        "methodDiversity": 0.97
+        "methodDiversity": 0.97,
+        "maxIdleHours": null
       }
     },
     {
@@ -827,7 +857,8 @@
         "sampleSpanSeconds": 37567236,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.9771295776301997,
-        "methodDiversity": 0.9595959595959596
+        "methodDiversity": 0.9595959595959596,
+        "maxIdleHours": null
       }
     },
     {
@@ -853,7 +884,8 @@
         "sampleSpanSeconds": 444,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.03679993490899568,
-        "methodDiversity": 0.8222222222222222
+        "methodDiversity": 0.8222222222222222,
+        "maxIdleHours": null
       }
     },
     {
@@ -879,7 +911,8 @@
         "sampleSpanSeconds": 2035632,
         "pairedTradeCount": 45,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -905,7 +938,8 @@
         "sampleSpanSeconds": 31085496,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.1261420832950743,
-        "methodDiversity": 0.98
+        "methodDiversity": 0.98,
+        "maxIdleHours": null
       }
     },
     {
@@ -931,7 +965,8 @@
         "sampleSpanSeconds": 32390952,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.18529814143089415,
-        "methodDiversity": 0.9587628865979382
+        "methodDiversity": 0.9587628865979382,
+        "maxIdleHours": null
       }
     },
     {
@@ -957,7 +992,8 @@
         "sampleSpanSeconds": 1041024,
         "pairedTradeCount": 8,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -983,7 +1019,8 @@
         "sampleSpanSeconds": 9472908,
         "pairedTradeCount": 28,
         "gasPriceCv": 0.7306030630936389,
-        "methodDiversity": 0.9285714285714286
+        "methodDiversity": 0.9285714285714286,
+        "maxIdleHours": null
       }
     },
     {
@@ -1009,7 +1046,8 @@
         "sampleSpanSeconds": 8784,
         "pairedTradeCount": 25,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -1035,7 +1073,8 @@
         "sampleSpanSeconds": 93720,
         "pairedTradeCount": 0,
         "gasPriceCv": 1.5545652654602933,
-        "methodDiversity": 0.494949494949495
+        "methodDiversity": 0.494949494949495,
+        "maxIdleHours": null
       }
     },
     {
@@ -1061,7 +1100,8 @@
         "sampleSpanSeconds": 683688,
         "pairedTradeCount": 14,
         "gasPriceCv": 2.4024976172823673,
-        "methodDiversity": 0.42857142857142855
+        "methodDiversity": 0.42857142857142855,
+        "maxIdleHours": null
       }
     },
     {
@@ -1087,7 +1127,8 @@
         "sampleSpanSeconds": 369192,
         "pairedTradeCount": 0,
         "gasPriceCv": 2.85958149823692,
-        "methodDiversity": 0.74
+        "methodDiversity": 0.74,
+        "maxIdleHours": null
       }
     },
     {
@@ -1113,7 +1154,8 @@
         "sampleSpanSeconds": 200676,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -1139,7 +1181,8 @@
         "sampleSpanSeconds": 19811976,
         "pairedTradeCount": 19,
         "gasPriceCv": 0.9945812692493063,
-        "methodDiversity": 0.8947368421052632
+        "methodDiversity": 0.8947368421052632,
+        "maxIdleHours": null
       }
     },
     {
@@ -1165,7 +1208,8 @@
         "sampleSpanSeconds": 59736192,
         "pairedTradeCount": 5,
         "gasPriceCv": 0.3451941783774261,
-        "methodDiversity": 0.4
+        "methodDiversity": 0.4,
+        "maxIdleHours": null
       }
     },
     {
@@ -1191,7 +1235,8 @@
         "sampleSpanSeconds": 8286696,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.049409941383861615,
-        "methodDiversity": 0.9693877551020408
+        "methodDiversity": 0.9693877551020408,
+        "maxIdleHours": null
       }
     },
     {
@@ -1217,7 +1262,8 @@
         "sampleSpanSeconds": 94800,
         "pairedTradeCount": 5,
         "gasPriceCv": 0,
-        "methodDiversity": 0.8
+        "methodDiversity": 0.8,
+        "maxIdleHours": null
       }
     },
     {
@@ -1243,7 +1289,8 @@
         "sampleSpanSeconds": 25214328,
         "pairedTradeCount": 12,
         "gasPriceCv": 0,
-        "methodDiversity": 0.8333333333333334
+        "methodDiversity": 0.8333333333333334,
+        "maxIdleHours": null
       }
     },
     {
@@ -1269,7 +1316,8 @@
         "sampleSpanSeconds": 11269332,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.01483038119061272,
-        "methodDiversity": 0.978494623655914
+        "methodDiversity": 0.978494623655914,
+        "maxIdleHours": null
       }
     },
     {
@@ -1295,7 +1343,8 @@
         "sampleSpanSeconds": 807060,
         "pairedTradeCount": 37,
         "gasPriceCv": 1.1503816372979172,
-        "methodDiversity": 0.8108108108108109
+        "methodDiversity": 0.8108108108108109,
+        "maxIdleHours": null
       }
     },
     {
@@ -1321,7 +1370,8 @@
         "sampleSpanSeconds": 26981652,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.13726301103594243,
-        "methodDiversity": 0.8148148148148148
+        "methodDiversity": 0.8148148148148148,
+        "maxIdleHours": null
       }
     },
     {
@@ -1347,7 +1397,8 @@
         "sampleSpanSeconds": 10285080,
         "pairedTradeCount": 4,
         "gasPriceCv": 0.6299370612586037,
-        "methodDiversity": 0.75
+        "methodDiversity": 0.75,
+        "maxIdleHours": null
       }
     },
     {
@@ -1373,7 +1424,8 @@
         "sampleSpanSeconds": 29795004,
         "pairedTradeCount": 11,
         "gasPriceCv": 0.2809233311146969,
-        "methodDiversity": 0.45454545454545453
+        "methodDiversity": 0.45454545454545453,
+        "maxIdleHours": null
       }
     },
     {
@@ -1399,7 +1451,8 @@
         "sampleSpanSeconds": 298452,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 0.99
+        "methodDiversity": 0.99,
+        "maxIdleHours": null
       }
     },
     {
@@ -1425,7 +1478,8 @@
         "sampleSpanSeconds": 26821380,
         "pairedTradeCount": 40,
         "gasPriceCv": 0,
-        "methodDiversity": 0.975
+        "methodDiversity": 0.975,
+        "maxIdleHours": null
       }
     },
     {
@@ -1451,7 +1505,8 @@
         "sampleSpanSeconds": 696936,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.009625456781264757,
-        "methodDiversity": 0.98
+        "methodDiversity": 0.98,
+        "maxIdleHours": null
       }
     },
     {
@@ -1477,7 +1532,8 @@
         "sampleSpanSeconds": 28747116,
         "pairedTradeCount": 11,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9090909090909091
+        "methodDiversity": 0.9090909090909091,
+        "maxIdleHours": null
       }
     },
     {
@@ -1503,7 +1559,8 @@
         "sampleSpanSeconds": 19194564,
         "pairedTradeCount": 4,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -1529,7 +1586,8 @@
         "sampleSpanSeconds": 639818,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 0.5
+        "methodDiversity": 0.5,
+        "maxIdleHours": null
       }
     },
     {
@@ -1555,7 +1613,8 @@
         "sampleSpanSeconds": 92530320,
         "pairedTradeCount": 22,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9545454545454546
+        "methodDiversity": 0.9545454545454546,
+        "maxIdleHours": null
       }
     },
     {
@@ -1581,7 +1640,8 @@
         "sampleSpanSeconds": 31803811,
         "pairedTradeCount": 12,
         "gasPriceCv": 0,
-        "methodDiversity": 0.6666666666666666
+        "methodDiversity": 0.6666666666666666,
+        "maxIdleHours": null
       }
     },
     {
@@ -1607,7 +1667,8 @@
         "sampleSpanSeconds": 5689032,
         "pairedTradeCount": 0,
         "gasPriceCv": 1.1256536675695117,
-        "methodDiversity": 0.9494949494949495
+        "methodDiversity": 0.9494949494949495,
+        "maxIdleHours": null
       }
     },
     {
@@ -1633,7 +1694,8 @@
         "sampleSpanSeconds": 28530096,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.44259038537941997,
-        "methodDiversity": 0.8888888888888888
+        "methodDiversity": 0.8888888888888888,
+        "maxIdleHours": null
       }
     },
     {
@@ -1659,7 +1721,8 @@
         "sampleSpanSeconds": 15417439,
         "pairedTradeCount": 23,
         "gasPriceCv": 0.38743366791556516,
-        "methodDiversity": 0.2608695652173913
+        "methodDiversity": 0.2608695652173913,
+        "maxIdleHours": null
       }
     },
     {
@@ -1685,7 +1748,8 @@
         "sampleSpanSeconds": 37429680,
         "pairedTradeCount": 10,
         "gasPriceCv": 0.8314508706806335,
-        "methodDiversity": 0.4
+        "methodDiversity": 0.4,
+        "maxIdleHours": null
       }
     },
     {
@@ -1711,7 +1775,8 @@
         "sampleSpanSeconds": 122915876,
         "pairedTradeCount": 16,
         "gasPriceCv": 1.664036319799588,
-        "methodDiversity": 0.4375
+        "methodDiversity": 0.4375,
+        "maxIdleHours": null
       }
     },
     {
@@ -1737,7 +1802,8 @@
         "sampleSpanSeconds": 19766355,
         "pairedTradeCount": 10,
         "gasPriceCv": 0.6927715525707792,
-        "methodDiversity": 0.3
+        "methodDiversity": 0.3,
+        "maxIdleHours": null
       }
     },
     {
@@ -1763,7 +1829,8 @@
         "sampleSpanSeconds": 2975460,
         "pairedTradeCount": 7,
         "gasPriceCv": 1.9198965479523278,
-        "methodDiversity": 0.5714285714285714
+        "methodDiversity": 0.5714285714285714,
+        "maxIdleHours": null
       }
     },
     {
@@ -1789,7 +1856,8 @@
         "sampleSpanSeconds": 3636204,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.015524304690271133,
-        "methodDiversity": 0.9693877551020408
+        "methodDiversity": 0.9693877551020408,
+        "maxIdleHours": null
       }
     },
     {
@@ -1815,7 +1883,8 @@
         "sampleSpanSeconds": 160356,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.1315158244323605,
-        "methodDiversity": 0.6323529411764706
+        "methodDiversity": 0.6323529411764706,
+        "maxIdleHours": null
       }
     },
     {
@@ -1841,7 +1910,8 @@
         "sampleSpanSeconds": 2256024,
         "pairedTradeCount": 0,
         "gasPriceCv": 2.015517324353909,
-        "methodDiversity": 0.24
+        "methodDiversity": 0.24,
+        "maxIdleHours": null
       }
     },
     {
@@ -1867,7 +1937,8 @@
         "sampleSpanSeconds": 19246392,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.03323925911451711,
-        "methodDiversity": 0.86
+        "methodDiversity": 0.86,
+        "maxIdleHours": null
       }
     },
     {
@@ -1893,7 +1964,8 @@
         "sampleSpanSeconds": 32880096,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -1919,7 +1991,8 @@
         "sampleSpanSeconds": 163536,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -1945,7 +2018,8 @@
         "sampleSpanSeconds": 14957364,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -1971,7 +2045,8 @@
         "sampleSpanSeconds": 37116,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.1798432794743723,
-        "methodDiversity": 0.38
+        "methodDiversity": 0.38,
+        "maxIdleHours": null
       }
     },
     {
@@ -1997,7 +2072,8 @@
         "sampleSpanSeconds": 195540,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.1656584983121851,
-        "methodDiversity": 0.35789473684210527
+        "methodDiversity": 0.35789473684210527,
+        "maxIdleHours": null
       }
     },
     {
@@ -2023,7 +2099,8 @@
         "sampleSpanSeconds": 483336,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9494949494949495
+        "methodDiversity": 0.9494949494949495,
+        "maxIdleHours": null
       }
     },
     {
@@ -2049,7 +2126,8 @@
         "sampleSpanSeconds": 36330012,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2075,7 +2153,8 @@
         "sampleSpanSeconds": 32528448,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2101,7 +2180,8 @@
         "sampleSpanSeconds": 10579860,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.5700339453104117,
-        "methodDiversity": 0.9
+        "methodDiversity": 0.9,
+        "maxIdleHours": null
       }
     },
     {
@@ -2127,7 +2207,8 @@
         "sampleSpanSeconds": 32471472,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2153,7 +2234,8 @@
         "sampleSpanSeconds": 35098656,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2179,7 +2261,8 @@
         "sampleSpanSeconds": 35099556,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2205,7 +2288,8 @@
         "sampleSpanSeconds": 35098704,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2231,7 +2315,8 @@
         "sampleSpanSeconds": 34194300,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2257,7 +2342,8 @@
         "sampleSpanSeconds": 32555460,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2283,7 +2369,8 @@
         "sampleSpanSeconds": 34193592,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2309,7 +2396,8 @@
         "sampleSpanSeconds": 33136440,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2335,7 +2423,8 @@
         "sampleSpanSeconds": 55452348,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2361,7 +2450,8 @@
         "sampleSpanSeconds": 33230832,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2387,7 +2477,8 @@
         "sampleSpanSeconds": 33072384,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2413,7 +2504,8 @@
         "sampleSpanSeconds": 32993952,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2439,7 +2531,8 @@
         "sampleSpanSeconds": 32823468,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2465,7 +2558,8 @@
         "sampleSpanSeconds": 32640132,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2491,7 +2585,8 @@
         "sampleSpanSeconds": 32729736,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2517,7 +2612,8 @@
         "sampleSpanSeconds": 32640132,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2543,7 +2639,8 @@
         "sampleSpanSeconds": 32628732,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2569,7 +2666,8 @@
         "sampleSpanSeconds": 32565120,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2595,7 +2693,8 @@
         "sampleSpanSeconds": 32557944,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2621,7 +2720,8 @@
         "sampleSpanSeconds": 32482092,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2647,7 +2747,8 @@
         "sampleSpanSeconds": 32369808,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2673,7 +2774,8 @@
         "sampleSpanSeconds": 32456304,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2699,7 +2801,8 @@
         "sampleSpanSeconds": 32394600,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2725,7 +2828,8 @@
         "sampleSpanSeconds": 31506204,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2751,7 +2855,8 @@
         "sampleSpanSeconds": 31865868,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2777,7 +2882,8 @@
         "sampleSpanSeconds": 30992280,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2803,7 +2909,8 @@
         "sampleSpanSeconds": 30667692,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2829,7 +2936,8 @@
         "sampleSpanSeconds": 31265076,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2855,7 +2963,8 @@
         "sampleSpanSeconds": 31089048,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2881,7 +2990,8 @@
         "sampleSpanSeconds": 30664512,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2907,7 +3017,8 @@
         "sampleSpanSeconds": 30917988,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2933,7 +3044,8 @@
         "sampleSpanSeconds": 31523556,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2959,7 +3071,8 @@
         "sampleSpanSeconds": 31084716,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -2985,7 +3098,8 @@
         "sampleSpanSeconds": 31947804,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -3011,7 +3125,8 @@
         "sampleSpanSeconds": 31066548,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -3037,7 +3152,8 @@
         "sampleSpanSeconds": 31264932,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -3063,7 +3179,8 @@
         "sampleSpanSeconds": 30984360,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -3089,7 +3206,8 @@
         "sampleSpanSeconds": 31778784,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -3115,7 +3233,8 @@
         "sampleSpanSeconds": 31963248,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -3141,7 +3260,8 @@
         "sampleSpanSeconds": 31268880,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -3167,7 +3287,8 @@
         "sampleSpanSeconds": 30666108,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": null
       }
     },
     {
@@ -3193,7 +3314,8 @@
         "sampleSpanSeconds": 49552080,
         "pairedTradeCount": 0,
         "gasPriceCv": 1.0221893165517568,
-        "methodDiversity": 0.83
+        "methodDiversity": 0.83,
+        "maxIdleHours": null
       }
     },
     {
@@ -3219,7 +3341,8 @@
         "sampleSpanSeconds": 24436788,
         "pairedTradeCount": 0,
         "gasPriceCv": 1.001487923070792,
-        "methodDiversity": 0.79
+        "methodDiversity": 0.79,
+        "maxIdleHours": null
       }
     },
     {
@@ -3245,7 +3368,8 @@
         "sampleSpanSeconds": 172344,
         "pairedTradeCount": 0,
         "gasPriceCv": 0,
-        "methodDiversity": 0.72
+        "methodDiversity": 0.72,
+        "maxIdleHours": null
       }
     },
     {
@@ -3271,7 +3395,8 @@
         "sampleSpanSeconds": 5964,
         "pairedTradeCount": 12,
         "gasPriceCv": 0.1334253842512616,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 22
       }
     },
     {
@@ -3297,7 +3422,8 @@
         "sampleSpanSeconds": 51328776,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.7750721478484994,
-        "methodDiversity": 0.9696969696969697
+        "methodDiversity": 0.9696969696969697,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3323,7 +3449,8 @@
         "sampleSpanSeconds": 4219836,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9
+        "methodDiversity": 0.9,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3349,7 +3476,8 @@
         "sampleSpanSeconds": 190512,
         "pairedTradeCount": 0,
         "gasPriceCv": 0.08333536758661145,
-        "methodDiversity": 0.61
+        "methodDiversity": 0.61,
+        "maxIdleHours": null
       }
     },
     {
@@ -3375,7 +3503,8 @@
         "sampleSpanSeconds": 1248,
         "pairedTradeCount": 5,
         "gasPriceCv": 0,
-        "methodDiversity": 0.8
+        "methodDiversity": 0.8,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3401,7 +3530,8 @@
         "sampleSpanSeconds": 28812,
         "pairedTradeCount": 406,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 15
       }
     },
     {
@@ -3427,7 +3557,8 @@
         "sampleSpanSeconds": 4548,
         "pairedTradeCount": 3,
         "gasPriceCv": 0.1610832616071901,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 22
       }
     },
     {
@@ -3453,7 +3584,8 @@
         "sampleSpanSeconds": 11544,
         "pairedTradeCount": 6,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 20
       }
     },
     {
@@ -3479,7 +3611,8 @@
         "sampleSpanSeconds": 21108,
         "pairedTradeCount": 30,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 17
       }
     },
     {
@@ -3505,7 +3638,8 @@
         "sampleSpanSeconds": 2169180,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.0054630839911341865,
-        "methodDiversity": 0.8571428571428571
+        "methodDiversity": 0.8571428571428571,
+        "maxIdleHours": 20
       }
     },
     {
@@ -3531,7 +3665,8 @@
         "sampleSpanSeconds": 2168964,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9375
+        "methodDiversity": 0.9375,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3557,7 +3692,8 @@
         "sampleSpanSeconds": 2809956,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.2727979770591636,
-        "methodDiversity": 0.78
+        "methodDiversity": 0.78,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3583,7 +3719,8 @@
         "sampleSpanSeconds": 7971348,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9629629629629629
+        "methodDiversity": 0.9629629629629629,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3609,7 +3746,8 @@
         "sampleSpanSeconds": 1306728,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.8333333333333334
+        "methodDiversity": 0.8333333333333334,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3635,7 +3773,8 @@
         "sampleSpanSeconds": 26390088,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.3924437154555756,
-        "methodDiversity": 0.7916666666666666
+        "methodDiversity": 0.7916666666666666,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3661,7 +3800,8 @@
         "sampleSpanSeconds": 6180,
         "pairedTradeCount": 6,
         "gasPriceCv": 0.29947839706572676,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 22
       }
     },
     {
@@ -3687,7 +3827,8 @@
         "sampleSpanSeconds": 28236,
         "pairedTradeCount": 31,
         "gasPriceCv": 1.4224862043209188,
-        "methodDiversity": 0.5806451612903226
+        "methodDiversity": 0.5806451612903226,
+        "maxIdleHours": 15
       }
     },
     {
@@ -3713,7 +3854,8 @@
         "sampleSpanSeconds": 22308,
         "pairedTradeCount": 7,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 17
       }
     },
     {
@@ -3739,7 +3881,8 @@
         "sampleSpanSeconds": 6072,
         "pairedTradeCount": 8,
         "gasPriceCv": 0.14202942170561839,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 22
       }
     },
     {
@@ -3765,7 +3908,8 @@
         "sampleSpanSeconds": 19320,
         "pairedTradeCount": 7,
         "gasPriceCv": 0.4092687481876668,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 18
       }
     },
     {
@@ -3791,7 +3935,8 @@
         "sampleSpanSeconds": 15989796,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.1517934232905183,
-        "methodDiversity": 0.3
+        "methodDiversity": 0.3,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3817,7 +3962,8 @@
         "sampleSpanSeconds": 13484196,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.2280462131955127,
-        "methodDiversity": 0.8235294117647058
+        "methodDiversity": 0.8235294117647058,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3843,7 +3989,8 @@
         "sampleSpanSeconds": 4968,
         "pairedTradeCount": 7,
         "gasPriceCv": 0.12957196162570372,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 22
       }
     },
     {
@@ -3869,7 +4016,8 @@
         "sampleSpanSeconds": 922956,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.75
+        "methodDiversity": 0.75,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3895,7 +4043,8 @@
         "sampleSpanSeconds": 31992,
         "pairedTradeCount": 9,
         "gasPriceCv": 0.8329367021690367,
-        "methodDiversity": 0.1111111111111111
+        "methodDiversity": 0.1111111111111111,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3921,7 +4070,8 @@
         "sampleSpanSeconds": 403596,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.8333333333333334
+        "methodDiversity": 0.8333333333333334,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3947,7 +4097,8 @@
         "sampleSpanSeconds": 234264,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.5
+        "methodDiversity": 0.5,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3973,7 +4124,8 @@
         "sampleSpanSeconds": 16810236,
         "pairedTradeCount": 5,
         "gasPriceCv": 0.25347562963973636,
-        "methodDiversity": 0.8
+        "methodDiversity": 0.8,
+        "maxIdleHours": 23
       }
     },
     {
@@ -3999,7 +4151,8 @@
         "sampleSpanSeconds": 1680864,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9090909090909091
+        "methodDiversity": 0.9090909090909091,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4025,7 +4178,8 @@
         "sampleSpanSeconds": 3888,
         "pairedTradeCount": 7,
         "gasPriceCv": 0.0771505384997257,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 22
       }
     },
     {
@@ -4051,7 +4205,8 @@
         "sampleSpanSeconds": 10548960,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.8484548145849251,
-        "methodDiversity": 0.9803921568627451
+        "methodDiversity": 0.9803921568627451,
+        "maxIdleHours": 18
       }
     },
     {
@@ -4077,7 +4232,8 @@
         "sampleSpanSeconds": 5484,
         "pairedTradeCount": 3,
         "gasPriceCv": 0.6547206907538895,
-        "methodDiversity": 0.3333333333333333
+        "methodDiversity": 0.3333333333333333,
+        "maxIdleHours": 22
       }
     },
     {
@@ -4103,7 +4259,8 @@
         "sampleSpanSeconds": 2292,
         "pairedTradeCount": 8,
         "gasPriceCv": 0.26683135970154354,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4129,7 +4286,8 @@
         "sampleSpanSeconds": 20040,
         "pairedTradeCount": 32,
         "gasPriceCv": 0.18275299643518053,
-        "methodDiversity": 0.59375
+        "methodDiversity": 0.59375,
+        "maxIdleHours": 18
       }
     },
     {
@@ -4155,7 +4313,8 @@
         "sampleSpanSeconds": 2064,
         "pairedTradeCount": 4,
         "gasPriceCv": 0.1282062222262146,
-        "methodDiversity": 0.25
+        "methodDiversity": 0.25,
+        "maxIdleHours": 22
       }
     },
     {
@@ -4181,7 +4340,8 @@
         "sampleSpanSeconds": 1,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4207,7 +4367,8 @@
         "sampleSpanSeconds": 1407000,
         "pairedTradeCount": 21,
         "gasPriceCv": 0.9802872458512996,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4233,7 +4394,8 @@
         "sampleSpanSeconds": 41423736,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9852941176470589
+        "methodDiversity": 0.9852941176470589,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4259,7 +4421,8 @@
         "sampleSpanSeconds": 6871080,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.6539570816908212,
-        "methodDiversity": 0.9555555555555556
+        "methodDiversity": 0.9555555555555556,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4285,7 +4448,8 @@
         "sampleSpanSeconds": 4800,
         "pairedTradeCount": 9,
         "gasPriceCv": 0.03776739454043943,
-        "methodDiversity": 0.6666666666666666
+        "methodDiversity": 0.6666666666666666,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4311,7 +4475,8 @@
         "sampleSpanSeconds": 22284,
         "pairedTradeCount": 5,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 17
       }
     },
     {
@@ -4337,7 +4502,8 @@
         "sampleSpanSeconds": 32712324,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.1864771660520142,
-        "methodDiversity": 0.7878787878787878
+        "methodDiversity": 0.7878787878787878,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4363,7 +4529,8 @@
         "sampleSpanSeconds": 51828,
         "pairedTradeCount": 11,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 9
       }
     },
     {
@@ -4389,7 +4556,8 @@
         "sampleSpanSeconds": 7828440,
         "pairedTradeCount": 2,
         "gasPriceCv": 1.952029718506906,
-        "methodDiversity": 0.7628865979381443
+        "methodDiversity": 0.7628865979381443,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4415,7 +4583,8 @@
         "sampleSpanSeconds": 2707212,
         "pairedTradeCount": 44,
         "gasPriceCv": 1.3033884351831486,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4441,7 +4610,8 @@
         "sampleSpanSeconds": 4329264,
         "pairedTradeCount": 10,
         "gasPriceCv": 0.39799005088358613,
-        "methodDiversity": 0.9
+        "methodDiversity": 0.9,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4467,7 +4637,8 @@
         "sampleSpanSeconds": 59856900,
         "pairedTradeCount": 7,
         "gasPriceCv": 1.0234682876246894,
-        "methodDiversity": 0.14285714285714285
+        "methodDiversity": 0.14285714285714285,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4493,7 +4664,8 @@
         "sampleSpanSeconds": 19620,
         "pairedTradeCount": 10,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 17
       }
     },
     {
@@ -4519,7 +4691,8 @@
         "sampleSpanSeconds": 7698888,
         "pairedTradeCount": 15,
         "gasPriceCv": 0.4745344085941447,
-        "methodDiversity": 0.4
+        "methodDiversity": 0.4,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4545,7 +4718,8 @@
         "sampleSpanSeconds": 26039652,
         "pairedTradeCount": 13,
         "gasPriceCv": 0.4431449772728255,
-        "methodDiversity": 0.8461538461538461
+        "methodDiversity": 0.8461538461538461,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4571,7 +4745,8 @@
         "sampleSpanSeconds": 1941408,
         "pairedTradeCount": 3,
         "gasPriceCv": 0.011376131562298119,
-        "methodDiversity": 0.3333333333333333
+        "methodDiversity": 0.3333333333333333,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4597,7 +4772,8 @@
         "sampleSpanSeconds": 5064,
         "pairedTradeCount": 14,
         "gasPriceCv": 0.10659587568758673,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 22
       }
     },
     {
@@ -4623,7 +4799,8 @@
         "sampleSpanSeconds": 167796,
         "pairedTradeCount": 15,
         "gasPriceCv": 1.7307964245603227,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4649,7 +4826,8 @@
         "sampleSpanSeconds": 5153760,
         "pairedTradeCount": 17,
         "gasPriceCv": 1.8908205779280831,
-        "methodDiversity": 0.7647058823529411
+        "methodDiversity": 0.7647058823529411,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4675,7 +4853,8 @@
         "sampleSpanSeconds": 52052124,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.6575969085060113,
-        "methodDiversity": 0.4
+        "methodDiversity": 0.4,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4701,7 +4880,8 @@
         "sampleSpanSeconds": 17232,
         "pairedTradeCount": 21,
         "gasPriceCv": 0.8554540951061744,
-        "methodDiversity": 0.38095238095238093
+        "methodDiversity": 0.38095238095238093,
+        "maxIdleHours": 20
       }
     },
     {
@@ -4727,7 +4907,8 @@
         "sampleSpanSeconds": 1964880,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.7011494252873564
+        "methodDiversity": 0.7011494252873564,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4753,7 +4934,8 @@
         "sampleSpanSeconds": 67978776,
         "pairedTradeCount": 4,
         "gasPriceCv": 0.6024656292007908,
-        "methodDiversity": 0.75
+        "methodDiversity": 0.75,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4779,7 +4961,8 @@
         "sampleSpanSeconds": 4819236,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9861111111111112
+        "methodDiversity": 0.9861111111111112,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4805,7 +4988,8 @@
         "sampleSpanSeconds": 1289220,
         "pairedTradeCount": 7,
         "gasPriceCv": 1.3554680779286499,
-        "methodDiversity": 0.8571428571428571
+        "methodDiversity": 0.8571428571428571,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4831,7 +5015,8 @@
         "sampleSpanSeconds": 7992,
         "pairedTradeCount": 5,
         "gasPriceCv": 0.1188558392847942,
-        "methodDiversity": 0.4
+        "methodDiversity": 0.4,
+        "maxIdleHours": 21
       }
     },
     {
@@ -4857,7 +5042,8 @@
         "sampleSpanSeconds": 115176,
         "pairedTradeCount": 1,
         "gasPriceCv": 1.2312123616682529,
-        "methodDiversity": 0.5454545454545454
+        "methodDiversity": 0.5454545454545454,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4883,7 +5069,8 @@
         "sampleSpanSeconds": 2553744,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9411764705882353
+        "methodDiversity": 0.9411764705882353,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4909,7 +5096,8 @@
         "sampleSpanSeconds": 6540,
         "pairedTradeCount": 4,
         "gasPriceCv": 0.09757337217008856,
-        "methodDiversity": 0.25
+        "methodDiversity": 0.25,
+        "maxIdleHours": 21
       }
     },
     {
@@ -4935,7 +5123,8 @@
         "sampleSpanSeconds": 2628,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.03152527817803576,
-        "methodDiversity": 0.5
+        "methodDiversity": 0.5,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4961,7 +5150,8 @@
         "sampleSpanSeconds": 177580114,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.9078181109094121,
-        "methodDiversity": 0.26666666666666666
+        "methodDiversity": 0.26666666666666666,
+        "maxIdleHours": 23
       }
     },
     {
@@ -4987,7 +5177,8 @@
         "sampleSpanSeconds": 2167284,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9411764705882353
+        "methodDiversity": 0.9411764705882353,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5013,7 +5204,8 @@
         "sampleSpanSeconds": 87434700,
         "pairedTradeCount": 1,
         "gasPriceCv": 1.3185368371696211,
-        "methodDiversity": 0.6666666666666666
+        "methodDiversity": 0.6666666666666666,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5039,7 +5231,8 @@
         "sampleSpanSeconds": 39256848,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.26989793529752526,
-        "methodDiversity": 0.38181818181818183
+        "methodDiversity": 0.38181818181818183,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5065,7 +5258,8 @@
         "sampleSpanSeconds": 3890184,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.5656348498340237,
-        "methodDiversity": 0.797979797979798
+        "methodDiversity": 0.797979797979798,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5091,7 +5285,8 @@
         "sampleSpanSeconds": 2570316,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.24201339351909465,
-        "methodDiversity": 0.5714285714285714
+        "methodDiversity": 0.5714285714285714,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5117,7 +5312,8 @@
         "sampleSpanSeconds": 7587144,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.37219819038682667,
-        "methodDiversity": 0.73
+        "methodDiversity": 0.73,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5143,7 +5339,8 @@
         "sampleSpanSeconds": 21252,
         "pairedTradeCount": 11,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 17
       }
     },
     {
@@ -5169,7 +5366,8 @@
         "sampleSpanSeconds": 68414004,
         "pairedTradeCount": 8,
         "gasPriceCv": 0.23294770642334006,
-        "methodDiversity": 0.75
+        "methodDiversity": 0.75,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5195,7 +5393,8 @@
         "sampleSpanSeconds": 19811136,
         "pairedTradeCount": 5,
         "gasPriceCv": 0,
-        "methodDiversity": 0.8
+        "methodDiversity": 0.8,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5221,7 +5420,8 @@
         "sampleSpanSeconds": 41140872,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.310574258637654,
-        "methodDiversity": 0.9736842105263158
+        "methodDiversity": 0.9736842105263158,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5247,7 +5447,8 @@
         "sampleSpanSeconds": 1836,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.3890403776324735,
-        "methodDiversity": 0.6666666666666666
+        "methodDiversity": 0.6666666666666666,
+        "maxIdleHours": 22
       }
     },
     {
@@ -5273,7 +5474,8 @@
         "sampleSpanSeconds": 374388,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.75
+        "methodDiversity": 0.75,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5299,7 +5501,8 @@
         "sampleSpanSeconds": 24009180,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9900990099009901
+        "methodDiversity": 0.9900990099009901,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5325,7 +5528,8 @@
         "sampleSpanSeconds": 22176,
         "pairedTradeCount": 4,
         "gasPriceCv": 0.5808763066174191,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 19
       }
     },
     {
@@ -5351,7 +5555,8 @@
         "sampleSpanSeconds": 44983104,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.8571428571428571
+        "methodDiversity": 0.8571428571428571,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5377,7 +5582,8 @@
         "sampleSpanSeconds": 20616,
         "pairedTradeCount": 14,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 18
       }
     },
     {
@@ -5403,7 +5609,8 @@
         "sampleSpanSeconds": 26412,
         "pairedTradeCount": 12,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 16
       }
     },
     {
@@ -5429,7 +5636,8 @@
         "sampleSpanSeconds": 35518104,
         "pairedTradeCount": 9,
         "gasPriceCv": 0.48455784329651047,
-        "methodDiversity": 0.2222222222222222
+        "methodDiversity": 0.2222222222222222,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5455,7 +5663,8 @@
         "sampleSpanSeconds": 15787524,
         "pairedTradeCount": 3,
         "gasPriceCv": 0.17329387849280856,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5481,7 +5690,8 @@
         "sampleSpanSeconds": 8286492,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.987012987012987
+        "methodDiversity": 0.987012987012987,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5507,7 +5717,8 @@
         "sampleSpanSeconds": 420,
         "pairedTradeCount": 3,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5533,7 +5744,8 @@
         "sampleSpanSeconds": 12839880,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9807692307692307
+        "methodDiversity": 0.9807692307692307,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5559,7 +5771,8 @@
         "sampleSpanSeconds": 8224416,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9411764705882353
+        "methodDiversity": 0.9411764705882353,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5585,7 +5798,8 @@
         "sampleSpanSeconds": 17316,
         "pairedTradeCount": 14,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 18
       }
     },
     {
@@ -5611,7 +5825,8 @@
         "sampleSpanSeconds": 20129184,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.05081982268149317,
-        "methodDiversity": 0.6
+        "methodDiversity": 0.6,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5637,7 +5852,8 @@
         "sampleSpanSeconds": 932184,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.75
+        "methodDiversity": 0.75,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5663,7 +5879,8 @@
         "sampleSpanSeconds": 5573436,
         "pairedTradeCount": 1,
         "gasPriceCv": 1.2656287497981598,
-        "methodDiversity": 0.7647058823529411
+        "methodDiversity": 0.7647058823529411,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5689,7 +5906,8 @@
         "sampleSpanSeconds": 7428,
         "pairedTradeCount": 6,
         "gasPriceCv": 0.1739819039630494,
-        "methodDiversity": 0.8333333333333334
+        "methodDiversity": 0.8333333333333334,
+        "maxIdleHours": 21
       }
     },
     {
@@ -5715,7 +5933,8 @@
         "sampleSpanSeconds": 21300,
         "pairedTradeCount": 6,
         "gasPriceCv": 1.1000393686363485,
-        "methodDiversity": 0.3333333333333333
+        "methodDiversity": 0.3333333333333333,
+        "maxIdleHours": 17
       }
     },
     {
@@ -5741,7 +5960,8 @@
         "sampleSpanSeconds": 5713428,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.7850810284052999,
-        "methodDiversity": 0.47
+        "methodDiversity": 0.47,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5767,7 +5987,8 @@
         "sampleSpanSeconds": 860940,
         "pairedTradeCount": 14,
         "gasPriceCv": 0.5035639806909891,
-        "methodDiversity": 0.5714285714285714
+        "methodDiversity": 0.5714285714285714,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5793,7 +6014,8 @@
         "sampleSpanSeconds": 18108,
         "pairedTradeCount": 4,
         "gasPriceCv": 0.5880585057670116,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 18
       }
     },
     {
@@ -5819,7 +6041,8 @@
         "sampleSpanSeconds": 16692,
         "pairedTradeCount": 11,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 19
       }
     },
     {
@@ -5845,7 +6068,8 @@
         "sampleSpanSeconds": 9924,
         "pairedTradeCount": 6,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 21
       }
     },
     {
@@ -5871,7 +6095,8 @@
         "sampleSpanSeconds": 58567728,
         "pairedTradeCount": 4,
         "gasPriceCv": 0.7018374532459728,
-        "methodDiversity": 0.5
+        "methodDiversity": 0.5,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5897,7 +6122,8 @@
         "sampleSpanSeconds": 2106012,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.6724735512241355,
-        "methodDiversity": 0.71
+        "methodDiversity": 0.71,
+        "maxIdleHours": 22
       }
     },
     {
@@ -5923,7 +6149,8 @@
         "sampleSpanSeconds": 5424,
         "pairedTradeCount": 3,
         "gasPriceCv": 0.04685022419153269,
-        "methodDiversity": 0.6666666666666666
+        "methodDiversity": 0.6666666666666666,
+        "maxIdleHours": 22
       }
     },
     {
@@ -5949,7 +6176,8 @@
         "sampleSpanSeconds": 1966008,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.2606851523091211,
-        "methodDiversity": 0.6046511627906976
+        "methodDiversity": 0.6046511627906976,
+        "maxIdleHours": 23
       }
     },
     {
@@ -5975,7 +6203,8 @@
         "sampleSpanSeconds": 81618024,
         "pairedTradeCount": 4,
         "gasPriceCv": 1.0156610259146825,
-        "methodDiversity": 0.5
+        "methodDiversity": 0.5,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6001,7 +6230,8 @@
         "sampleSpanSeconds": 8276820,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.045332029082252145,
-        "methodDiversity": 0.9782608695652174
+        "methodDiversity": 0.9782608695652174,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6027,7 +6257,8 @@
         "sampleSpanSeconds": 15642576,
         "pairedTradeCount": 11,
         "gasPriceCv": 1.1005541743194598,
-        "methodDiversity": 0.8181818181818182
+        "methodDiversity": 0.8181818181818182,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6053,7 +6284,8 @@
         "sampleSpanSeconds": 5280,
         "pairedTradeCount": 4,
         "gasPriceCv": 0,
-        "methodDiversity": 0.75
+        "methodDiversity": 0.75,
+        "maxIdleHours": 22
       }
     },
     {
@@ -6079,7 +6311,8 @@
         "sampleSpanSeconds": 8177784,
         "pairedTradeCount": 8,
         "gasPriceCv": 0.5957665357794806,
-        "methodDiversity": 0.375
+        "methodDiversity": 0.375,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6105,7 +6338,8 @@
         "sampleSpanSeconds": 6341448,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9900990099009901
+        "methodDiversity": 0.9900990099009901,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6131,7 +6365,8 @@
         "sampleSpanSeconds": 12613896,
         "pairedTradeCount": 6,
         "gasPriceCv": 0.35839583865443425,
-        "methodDiversity": 0.3333333333333333
+        "methodDiversity": 0.3333333333333333,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6157,7 +6392,8 @@
         "sampleSpanSeconds": 5976,
         "pairedTradeCount": 7,
         "gasPriceCv": 0.1333859924871416,
-        "methodDiversity": 0.8571428571428571
+        "methodDiversity": 0.8571428571428571,
+        "maxIdleHours": 22
       }
     },
     {
@@ -6183,7 +6419,8 @@
         "sampleSpanSeconds": 17425908,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9900990099009901
+        "methodDiversity": 0.9900990099009901,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6209,7 +6446,8 @@
         "sampleSpanSeconds": 20845584,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.9562343519337534,
-        "methodDiversity": 0.9803921568627451
+        "methodDiversity": 0.9803921568627451,
+        "maxIdleHours": 18
       }
     },
     {
@@ -6235,7 +6473,8 @@
         "sampleSpanSeconds": 2448,
         "pairedTradeCount": 4,
         "gasPriceCv": 0.17834767402198365,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6261,7 +6500,8 @@
         "sampleSpanSeconds": 4217760,
         "pairedTradeCount": 3,
         "gasPriceCv": 0.6664051942404078,
-        "methodDiversity": 0.6666666666666666
+        "methodDiversity": 0.6666666666666666,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6287,7 +6527,8 @@
         "sampleSpanSeconds": 28144836,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9900990099009901
+        "methodDiversity": 0.9900990099009901,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6313,7 +6554,8 @@
         "sampleSpanSeconds": 5976,
         "pairedTradeCount": 13,
         "gasPriceCv": 0.15017853032164027,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 22
       }
     },
     {
@@ -6339,7 +6581,8 @@
         "sampleSpanSeconds": 3549012,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.6090419090089993,
-        "methodDiversity": 0.475
+        "methodDiversity": 0.475,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6365,7 +6608,8 @@
         "sampleSpanSeconds": 1009488,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9166666666666666
+        "methodDiversity": 0.9166666666666666,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6391,7 +6635,8 @@
         "sampleSpanSeconds": 1018356,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9
+        "methodDiversity": 0.9,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6417,7 +6662,8 @@
         "sampleSpanSeconds": 17626992,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.07537204011091773,
-        "methodDiversity": 0.9803921568627451
+        "methodDiversity": 0.9803921568627451,
+        "maxIdleHours": 22
       }
     },
     {
@@ -6443,7 +6689,8 @@
         "sampleSpanSeconds": 2871432,
         "pairedTradeCount": 3,
         "gasPriceCv": 0,
-        "methodDiversity": 0.6666666666666666
+        "methodDiversity": 0.6666666666666666,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6469,7 +6716,8 @@
         "sampleSpanSeconds": 5557512,
         "pairedTradeCount": 29,
         "gasPriceCv": 0.9716614350826186,
-        "methodDiversity": 0.896551724137931
+        "methodDiversity": 0.896551724137931,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6495,7 +6743,8 @@
         "sampleSpanSeconds": 171555419,
         "pairedTradeCount": 8,
         "gasPriceCv": 0.9412283074268115,
-        "methodDiversity": 0.25
+        "methodDiversity": 0.25,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6521,7 +6770,8 @@
         "sampleSpanSeconds": 176626919,
         "pairedTradeCount": 8,
         "gasPriceCv": 1.0934167234249224,
-        "methodDiversity": 0.25
+        "methodDiversity": 0.25,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6547,7 +6797,8 @@
         "sampleSpanSeconds": 41461092,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.17521020744195728,
-        "methodDiversity": 0.7142857142857143
+        "methodDiversity": 0.7142857142857143,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6573,7 +6824,8 @@
         "sampleSpanSeconds": 866388,
         "pairedTradeCount": 4,
         "gasPriceCv": 1.633007779488043,
-        "methodDiversity": 0.75
+        "methodDiversity": 0.75,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6599,7 +6851,8 @@
         "sampleSpanSeconds": 25066296,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.989247311827957
+        "methodDiversity": 0.989247311827957,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6625,7 +6878,8 @@
         "sampleSpanSeconds": 2977152,
         "pairedTradeCount": 6,
         "gasPriceCv": 0.7007422799396206,
-        "methodDiversity": 0.6666666666666666
+        "methodDiversity": 0.6666666666666666,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6651,7 +6905,8 @@
         "sampleSpanSeconds": 18683796,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.2685712246365424,
-        "methodDiversity": 0.7448979591836735
+        "methodDiversity": 0.7448979591836735,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6677,7 +6932,8 @@
         "sampleSpanSeconds": 13311756,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.17455420576424033,
-        "methodDiversity": 0.9803921568627451
+        "methodDiversity": 0.9803921568627451,
+        "maxIdleHours": 20
       }
     },
     {
@@ -6703,7 +6959,8 @@
         "sampleSpanSeconds": 3475872,
         "pairedTradeCount": 7,
         "gasPriceCv": 0,
-        "methodDiversity": 0.8571428571428571
+        "methodDiversity": 0.8571428571428571,
+        "maxIdleHours": 22
       }
     },
     {
@@ -6729,7 +6986,8 @@
         "sampleSpanSeconds": 4224,
         "pairedTradeCount": 6,
         "gasPriceCv": 0.11854698261998689,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 22
       }
     },
     {
@@ -6755,7 +7013,8 @@
         "sampleSpanSeconds": 46596,
         "pairedTradeCount": 22,
         "gasPriceCv": 1.8070186670098785,
-        "methodDiversity": 0.4090909090909091
+        "methodDiversity": 0.4090909090909091,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6781,7 +7040,8 @@
         "sampleSpanSeconds": 6900,
         "pairedTradeCount": 6,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 21
       }
     },
     {
@@ -6807,7 +7067,8 @@
         "sampleSpanSeconds": 1819788,
         "pairedTradeCount": 4,
         "gasPriceCv": 0.19495674843148145,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6833,7 +7094,8 @@
         "sampleSpanSeconds": 37452,
         "pairedTradeCount": 15,
         "gasPriceCv": 1.1603046108264816,
-        "methodDiversity": 0.06666666666666667
+        "methodDiversity": 0.06666666666666667,
+        "maxIdleHours": 21
       }
     },
     {
@@ -6859,7 +7121,8 @@
         "sampleSpanSeconds": 2696436,
         "pairedTradeCount": 2,
         "gasPriceCv": 0,
-        "methodDiversity": 0.48484848484848486
+        "methodDiversity": 0.48484848484848486,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6885,7 +7148,8 @@
         "sampleSpanSeconds": 2693700,
         "pairedTradeCount": 14,
         "gasPriceCv": 0.8005509824962009,
-        "methodDiversity": 0.7142857142857143
+        "methodDiversity": 0.7142857142857143,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6911,7 +7175,8 @@
         "sampleSpanSeconds": 10698780,
         "pairedTradeCount": 13,
         "gasPriceCv": 0,
-        "methodDiversity": 0.5384615384615384
+        "methodDiversity": 0.5384615384615384,
+        "maxIdleHours": 22
       }
     },
     {
@@ -6937,7 +7202,8 @@
         "sampleSpanSeconds": 2168952,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9473684210526315
+        "methodDiversity": 0.9473684210526315,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6963,7 +7229,8 @@
         "sampleSpanSeconds": 714876,
         "pairedTradeCount": 5,
         "gasPriceCv": 0.671802432791913,
-        "methodDiversity": 0.6
+        "methodDiversity": 0.6,
+        "maxIdleHours": 23
       }
     },
     {
@@ -6989,7 +7256,8 @@
         "sampleSpanSeconds": 171560587,
         "pairedTradeCount": 21,
         "gasPriceCv": 1.5429545089871939,
-        "methodDiversity": 0.23809523809523808
+        "methodDiversity": 0.23809523809523808,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7015,7 +7283,8 @@
         "sampleSpanSeconds": 4368,
         "pairedTradeCount": 6,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 22
       }
     },
     {
@@ -7041,7 +7310,8 @@
         "sampleSpanSeconds": 22224924,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9900990099009901
+        "methodDiversity": 0.9900990099009901,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7067,7 +7337,8 @@
         "sampleSpanSeconds": 274224,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.02588386721425589,
-        "methodDiversity": 0.5
+        "methodDiversity": 0.5,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7093,7 +7364,8 @@
         "sampleSpanSeconds": 10363560,
         "pairedTradeCount": 2,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9901960784313726
+        "methodDiversity": 0.9901960784313726,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7119,7 +7391,8 @@
         "sampleSpanSeconds": 3458616,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.7595851008221879,
-        "methodDiversity": 0.54
+        "methodDiversity": 0.54,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7145,7 +7418,8 @@
         "sampleSpanSeconds": 3729168,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.9517665827011537,
-        "methodDiversity": 0.81
+        "methodDiversity": 0.81,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7171,7 +7445,8 @@
         "sampleSpanSeconds": 8652,
         "pairedTradeCount": 3,
         "gasPriceCv": 0.01201058623209942,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 20
       }
     },
     {
@@ -7197,7 +7472,8 @@
         "sampleSpanSeconds": 6456,
         "pairedTradeCount": 3,
         "gasPriceCv": 0.01335816126286523,
-        "methodDiversity": 0.6666666666666666
+        "methodDiversity": 0.6666666666666666,
+        "maxIdleHours": 21
       }
     },
     {
@@ -7223,7 +7499,8 @@
         "sampleSpanSeconds": 99995100,
         "pairedTradeCount": 12,
         "gasPriceCv": 1.343757099412236,
-        "methodDiversity": 0.4166666666666667
+        "methodDiversity": 0.4166666666666667,
+        "maxIdleHours": 22
       }
     },
     {
@@ -7249,7 +7526,8 @@
         "sampleSpanSeconds": 622860,
         "pairedTradeCount": 1,
         "gasPriceCv": 1.0631896940849441,
-        "methodDiversity": 0.75
+        "methodDiversity": 0.75,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7275,7 +7553,8 @@
         "sampleSpanSeconds": 2166792,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9285714285714286
+        "methodDiversity": 0.9285714285714286,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7301,7 +7580,8 @@
         "sampleSpanSeconds": 29196,
         "pairedTradeCount": 54,
         "gasPriceCv": 0.4202133351648139,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 17
       }
     },
     {
@@ -7327,7 +7607,8 @@
         "sampleSpanSeconds": 2201172,
         "pairedTradeCount": 1,
         "gasPriceCv": 1.9486237233857768,
-        "methodDiversity": 0.8080808080808081
+        "methodDiversity": 0.8080808080808081,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7353,7 +7634,8 @@
         "sampleSpanSeconds": 4860,
         "pairedTradeCount": 10,
         "gasPriceCv": 0.17838888268876943,
-        "methodDiversity": 0.9
+        "methodDiversity": 0.9,
+        "maxIdleHours": 22
       }
     },
     {
@@ -7379,7 +7661,8 @@
         "sampleSpanSeconds": 1170516,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.2253416503346241,
-        "methodDiversity": 0.7777777777777778
+        "methodDiversity": 0.7777777777777778,
+        "maxIdleHours": 20
       }
     },
     {
@@ -7405,7 +7688,8 @@
         "sampleSpanSeconds": 41148024,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.671107754458964,
-        "methodDiversity": 0.967741935483871
+        "methodDiversity": 0.967741935483871,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7431,7 +7715,8 @@
         "sampleSpanSeconds": 25848,
         "pairedTradeCount": 3,
         "gasPriceCv": 0.8875928940711828,
-        "methodDiversity": 0.3333333333333333
+        "methodDiversity": 0.3333333333333333,
+        "maxIdleHours": 16
       }
     },
     {
@@ -7457,7 +7742,8 @@
         "sampleSpanSeconds": 14436,
         "pairedTradeCount": 3,
         "gasPriceCv": 0.25336693020754786,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 19
       }
     },
     {
@@ -7483,7 +7769,8 @@
         "sampleSpanSeconds": 3030336,
         "pairedTradeCount": 11,
         "gasPriceCv": 0.20897271480630375,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7509,7 +7796,8 @@
         "sampleSpanSeconds": 110328,
         "pairedTradeCount": 6,
         "gasPriceCv": 0.26650945060503844,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7535,7 +7823,8 @@
         "sampleSpanSeconds": 8286192,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7561,7 +7850,8 @@
         "sampleSpanSeconds": 38256,
         "pairedTradeCount": 10,
         "gasPriceCv": 0.6367936263994795,
-        "methodDiversity": 0.3
+        "methodDiversity": 0.3,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7587,7 +7877,8 @@
         "sampleSpanSeconds": 20226504,
         "pairedTradeCount": 14,
         "gasPriceCv": 0.782683385836554,
-        "methodDiversity": 0.8571428571428571
+        "methodDiversity": 0.8571428571428571,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7613,7 +7904,8 @@
         "sampleSpanSeconds": 8830320,
         "pairedTradeCount": 30,
         "gasPriceCv": 0.8600021530785827,
-        "methodDiversity": 0.23333333333333334
+        "methodDiversity": 0.23333333333333334,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7639,7 +7931,8 @@
         "sampleSpanSeconds": 8286132,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.08001328057374106,
-        "methodDiversity": 0.9777777777777777
+        "methodDiversity": 0.9777777777777777,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7665,7 +7958,8 @@
         "sampleSpanSeconds": 15564,
         "pairedTradeCount": 3,
         "gasPriceCv": 0.4371441336289508,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 19
       }
     },
     {
@@ -7691,7 +7985,8 @@
         "sampleSpanSeconds": 9788748,
         "pairedTradeCount": 6,
         "gasPriceCv": 1.3382680073533366,
-        "methodDiversity": 0.6666666666666666
+        "methodDiversity": 0.6666666666666666,
+        "maxIdleHours": 11
       }
     },
     {
@@ -7717,7 +8012,8 @@
         "sampleSpanSeconds": 93002388,
         "pairedTradeCount": 10,
         "gasPriceCv": 0.6140046199314892,
-        "methodDiversity": 0.7
+        "methodDiversity": 0.7,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7743,7 +8039,8 @@
         "sampleSpanSeconds": 1788864,
         "pairedTradeCount": 1,
         "gasPriceCv": 1.6510405788483746,
-        "methodDiversity": 0.8
+        "methodDiversity": 0.8,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7769,7 +8066,8 @@
         "sampleSpanSeconds": 7968816,
         "pairedTradeCount": 2,
         "gasPriceCv": 2.2245605116656355,
-        "methodDiversity": 0.7272727272727273
+        "methodDiversity": 0.7272727272727273,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7795,7 +8093,8 @@
         "sampleSpanSeconds": 13596,
         "pairedTradeCount": 5,
         "gasPriceCv": 0,
-        "methodDiversity": 0.8
+        "methodDiversity": 0.8,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7821,7 +8120,8 @@
         "sampleSpanSeconds": 27000,
         "pairedTradeCount": 25,
         "gasPriceCv": 0.24219119555347768,
-        "methodDiversity": 0.88
+        "methodDiversity": 0.88,
+        "maxIdleHours": 15
       }
     },
     {
@@ -7847,7 +8147,8 @@
         "sampleSpanSeconds": 19063368,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.474919925279985,
-        "methodDiversity": 0.35294117647058826
+        "methodDiversity": 0.35294117647058826,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7873,7 +8174,8 @@
         "sampleSpanSeconds": 1019388,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.008109568253171858,
-        "methodDiversity": 0.8181818181818182
+        "methodDiversity": 0.8181818181818182,
+        "maxIdleHours": 22
       }
     },
     {
@@ -7899,7 +8201,8 @@
         "sampleSpanSeconds": 2876928,
         "pairedTradeCount": 4,
         "gasPriceCv": 0.14425590900236573,
-        "methodDiversity": 0.75
+        "methodDiversity": 0.75,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7925,7 +8228,8 @@
         "sampleSpanSeconds": 9666396,
         "pairedTradeCount": 2,
         "gasPriceCv": 0,
-        "methodDiversity": 0.99
+        "methodDiversity": 0.99,
+        "maxIdleHours": 23
       }
     },
     {
@@ -7951,7 +8255,8 @@
         "sampleSpanSeconds": 10992,
         "pairedTradeCount": 4,
         "gasPriceCv": 0.8425632743618239,
-        "methodDiversity": 0.75
+        "methodDiversity": 0.75,
+        "maxIdleHours": 20
       }
     },
     {
@@ -7977,7 +8282,8 @@
         "sampleSpanSeconds": 608532,
         "pairedTradeCount": 5,
         "gasPriceCv": 0.15287949447676555,
-        "methodDiversity": 0.6
+        "methodDiversity": 0.6,
+        "maxIdleHours": 23
       }
     },
     {
@@ -8003,7 +8309,8 @@
         "sampleSpanSeconds": 6789456,
         "pairedTradeCount": 22,
         "gasPriceCv": 1.4058085041828716,
-        "methodDiversity": 0.8636363636363636
+        "methodDiversity": 0.8636363636363636,
+        "maxIdleHours": 23
       }
     },
     {
@@ -8029,7 +8336,8 @@
         "sampleSpanSeconds": 3458316,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.27520118534683996,
-        "methodDiversity": 0.9
+        "methodDiversity": 0.9,
+        "maxIdleHours": 23
       }
     },
     {
@@ -8055,7 +8363,8 @@
         "sampleSpanSeconds": 459000,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.9431182738879714,
-        "methodDiversity": 0.59375
+        "methodDiversity": 0.59375,
+        "maxIdleHours": 23
       }
     },
     {
@@ -8081,7 +8390,8 @@
         "sampleSpanSeconds": 5664492,
         "pairedTradeCount": 18,
         "gasPriceCv": 1.1866215755997744,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 23
       }
     },
     {
@@ -8107,7 +8417,8 @@
         "sampleSpanSeconds": 2422968,
         "pairedTradeCount": 15,
         "gasPriceCv": 1.2808043739360928,
-        "methodDiversity": 0.7333333333333333
+        "methodDiversity": 0.7333333333333333,
+        "maxIdleHours": 13
       }
     },
     {
@@ -8133,7 +8444,8 @@
         "sampleSpanSeconds": 12864,
         "pairedTradeCount": 12,
         "gasPriceCv": 0.28604188868447894,
-        "methodDiversity": 1
+        "methodDiversity": 1,
+        "maxIdleHours": 19
       }
     },
     {
@@ -8159,7 +8471,8 @@
         "sampleSpanSeconds": 4234608,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.6280699474613682,
-        "methodDiversity": 0.58
+        "methodDiversity": 0.58,
+        "maxIdleHours": 23
       }
     },
     {
@@ -8185,7 +8498,8 @@
         "sampleSpanSeconds": 23387988,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.241674637871055,
-        "methodDiversity": 0.9090909090909091
+        "methodDiversity": 0.9090909090909091,
+        "maxIdleHours": 23
       }
     },
     {
@@ -8211,7 +8525,8 @@
         "sampleSpanSeconds": 27684,
         "pairedTradeCount": 1,
         "gasPriceCv": 0.32201836644961107,
-        "methodDiversity": 0.45454545454545453
+        "methodDiversity": 0.45454545454545453,
+        "maxIdleHours": 23
       }
     },
     {
@@ -8237,7 +8552,8 @@
         "sampleSpanSeconds": 41096364,
         "pairedTradeCount": 1,
         "gasPriceCv": 0,
-        "methodDiversity": 0.9866666666666667
+        "methodDiversity": 0.9866666666666667,
+        "maxIdleHours": 23
       }
     },
     {
@@ -8263,7 +8579,8 @@
         "sampleSpanSeconds": 40296588,
         "pairedTradeCount": 2,
         "gasPriceCv": 0.13648644756153183,
-        "methodDiversity": 0.9722222222222222
+        "methodDiversity": 0.9722222222222222,
+        "maxIdleHours": 22
       }
     },
     {
@@ -8289,7 +8606,8 @@
         "sampleSpanSeconds": 114896988,
         "pairedTradeCount": 9,
         "gasPriceCv": 0.5189808617367562,
-        "methodDiversity": 0.3333333333333333
+        "methodDiversity": 0.3333333333333333,
+        "maxIdleHours": 23
       }
     }
   ]

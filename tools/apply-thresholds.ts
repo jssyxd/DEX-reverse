@@ -22,6 +22,7 @@ const CONSTANTS: Record<string, string> = {
   BOT_SIZE_CV: "sizeCv",
   BOT_SIZE_CONCENTRATION: "sizeConcentration",
   BOT_MIN_HOUR_ENTROPY: "hourEntropy",
+  BOT_MAX_IDLE_HOURS: "maxIdleHours",
   BOT_TRADES_PER_DAY: "tradesPerDay",
   BOT_GAS_PRICE_CV: "gasPriceCv",
   BOT_METHOD_CONCENTRATION: "methodDiversity",

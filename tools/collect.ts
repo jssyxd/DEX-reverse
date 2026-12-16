@@ -325,6 +325,7 @@ async function main(): Promise<void> {
           sizeCv: computed.sizeCv,
           sizeConcentration: computed.sizeConcentration,
           hourEntropy: computed.hourOfDayEntropy,
+          maxIdleHours: computed.maxIdleHours,
           tradesPerDay: computed.tradesPerDay,
           medianIntervalMs: computed.medianIntervalMs,
           medianTradeUsd: computed.medianTradeUsd,

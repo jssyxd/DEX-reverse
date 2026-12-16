@@ -21,6 +21,7 @@ interface Labelled {
       sizeCv: number | null;
       sizeConcentration: number | null;
       hourEntropy: number;
+      maxIdleHours: number | null;
       tradesPerDay: number;
       medianIntervalMs: number;
       medianTradeUsd: number;
@@ -96,6 +97,7 @@ function classifyFeatures(
       sizeCv: recorded.sizeCv,
       sizeConcentration: recorded.sizeConcentration,
       hourOfDayEntropy: recorded.hourEntropy,
+      maxIdleHours: recorded.maxIdleHours ?? 24,
       distinctTokens: 0,
       gasPriceCv: recorded.gasPriceCv,
       methodDiversity: recorded.methodDiversity,

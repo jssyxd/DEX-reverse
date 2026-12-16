@@ -24,6 +24,8 @@ export LITELLM_PROXY_API_BASE="http://127.0.0.1:8018/v1"
 export LITELLM_PROXY_API_KEY="sk-local-dummy"
 export CONDA_DEFAULT_ENV="rdagent4qlib"        # required or CondaConf fails
 export PATH=/opt/rdagent/bin:$PATH
+export MAX_RETRY=25                           # slower DeepSeek retry budget
+export RETRY_WAIT_SECONDS=8                   # avoid 10-retry burst failures
 ```
 
 Traps learned the hard way:
@@ -63,3 +65,8 @@ MultiIndex from a groupby-rolling reduced back to two levels.
 A later loop can fail with `Failed to create chat completion after 10 retries`,
 which is DeepSeek rate limiting on the burst of chat calls, not a config
 error. Raise the rate limit or slow the loop for a full run.
+
+`MAX_RETRY=25 RETRY_WAIT_SECONDS=8` (loaded from `dex-reverse.env`) widens the
+retry window. If throttling persists, set `CHAT_MODEL=openai/deepseek-flash`
+(probed live) while keeping `OPENAI_API_BASE=https://api.deepseek.com`; the
+embedding model stays local on `127.0.0.1:8018`.

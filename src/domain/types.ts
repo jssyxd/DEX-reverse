@@ -184,6 +184,12 @@ export interface Features {
   sizeConcentration: number | null;
   /** Shannon entropy of the hour-of-day histogram, normalized to 0..1. */
   hourOfDayEntropy: number;
+  /**
+   * Longest circular run of UTC hours with no trades, over the sample.
+   * Zero when every hour is active or the sample is empty; 23 when only
+   * one hour of the day is active.
+   */
+  maxIdleHours: number;
   distinctTokens: number;
   /** Coefficient of variation of gas price across trades. */
   gasPriceCv: number;
@@ -212,6 +218,7 @@ export type EvidenceKind =
   | "size-regularity"
   | "size-concentration"
   | "hour-spread"
+  | "idle-window"
   | "gas-price-regularity"
   | "method-repetition"
   | "trade-rate"

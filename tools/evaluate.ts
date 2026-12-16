@@ -8,6 +8,7 @@ import {
   BOT_GAS_PRICE_CV,
   BOT_INTERVAL_CV,
   BOT_METHOD_CONCENTRATION,
+  BOT_MAX_IDLE_HOURS,
   BOT_MIN_HOUR_ENTROPY,
   BOT_SIZE_CONCENTRATION,
   BOT_SIZE_CV,
@@ -20,6 +21,7 @@ export interface Thresholds {
   sizeCv: number;
   sizeConcentration: number;
   hourEntropy: number;
+  maxIdleHours: number;
   tradesPerDay: number;
   gasPriceCv: number;
   methodDiversity: number;
@@ -37,6 +39,7 @@ export function currentThresholds(): Thresholds {
     sizeCv: BOT_SIZE_CV,
     sizeConcentration: BOT_SIZE_CONCENTRATION,
     hourEntropy: BOT_MIN_HOUR_ENTROPY,
+    maxIdleHours: BOT_MAX_IDLE_HOURS,
     tradesPerDay: BOT_TRADES_PER_DAY,
     gasPriceCv: BOT_GAS_PRICE_CV,
     methodDiversity: BOT_METHOD_CONCENTRATION,
@@ -55,6 +58,7 @@ export function handSetThresholds(): Thresholds {
     sizeCv: 0.25,
     sizeConcentration: 0.6,
     hourEntropy: 0.35,
+    maxIdleHours: 12,
     tradesPerDay: 40,
     gasPriceCv: 0.1,
     methodDiversity: 0.9,
@@ -67,16 +71,16 @@ export interface EvaluatedWallet {
   features: {
     tradeCount: number;
     intervalCv: number;
-    sizeCv: number;
-    sizeConcentration: number;
+    sizeCv: number | null;
+    sizeConcentration: number | null;
     hourEntropy: number;
     tradesPerDay: number;
     gasPriceCv: number;
     methodDiversity: number | null;
     /** The USD value of the median trade. Zero when no price could be found. */
     medianTradeUsd: number;
-    sizeCv: number | null;
-    sizeConcentration: number | null;
+    /** Longest circular run of idle UTC hours, null when unmeasured. */
+    maxIdleHours: number | null;
   };
 }
 
@@ -107,6 +111,7 @@ export function canMeasure(
   if (name === "sizeCv") return features.sizeCv !== null;
   if (name === "sizeConcentration") return features.sizeConcentration !== null;
   if (name === "methodDiversity") return features.methodDiversity !== null;
+  if (name === "maxIdleHours") return typeof features.maxIdleHours === "number";
   return true;
 }
 
@@ -135,7 +140,7 @@ function clamp01(value: number): number {
  * classifier and not a different rule set.
  */
 export function severityOf(
-  features: Evaluation["features"][number],
+  features: EvaluatedWallet["features"],
   thresholds: Thresholds,
 ): {
   botShare: number;
@@ -169,6 +174,16 @@ export function severityOf(
       weight: 1,
       fires: features.hourEntropy < thresholds.hourEntropy,
       severity: clamp01(1 - features.hourEntropy / thresholds.hourEntropy),
+    },
+    {
+      weight: 1,
+      fires:
+        typeof features.maxIdleHours === "number" &&
+        features.maxIdleHours < thresholds.maxIdleHours,
+      severity:
+        typeof features.maxIdleHours !== "number" || thresholds.maxIdleHours <= 0
+          ? 0
+          : clamp01(1 - features.maxIdleHours / thresholds.maxIdleHours),
     },
     {
       weight: 2,

@@ -4,6 +4,7 @@ import {
   BOT_GAS_PRICE_CV,
   BOT_INTERVAL_CV,
   BOT_METHOD_CONCENTRATION,
+  BOT_MAX_IDLE_HOURS,
   BOT_MIN_HOUR_ENTROPY,
   BOT_SIZE_CONCENTRATION,
   BOT_SIZE_CV,
@@ -33,6 +34,7 @@ interface LabelledSet {
       sizeCv: number | null;
       sizeConcentration: number | null;
       hourEntropy: number;
+      maxIdleHours?: number | null;
       tradesPerDay: number;
       gasPriceCv: number;
       methodDiversity: number | null;
@@ -71,6 +73,7 @@ describe("the fitted thresholds", () => {
     expect(fitted.fitted.sizeCv).toBe(BOT_SIZE_CV);
     expect(fitted.fitted.sizeConcentration).toBe(BOT_SIZE_CONCENTRATION);
     expect(fitted.fitted.hourEntropy).toBe(BOT_MIN_HOUR_ENTROPY);
+    expect(fitted.fitted.maxIdleHours).toBe(BOT_MAX_IDLE_HOURS);
     expect(fitted.fitted.tradesPerDay).toBe(BOT_TRADES_PER_DAY);
     expect(fitted.fitted.gasPriceCv).toBe(BOT_GAS_PRICE_CV);
     expect(fitted.fitted.methodDiversity).toBe(BOT_METHOD_CONCENTRATION);
@@ -98,6 +101,7 @@ describe("the fitted thresholds", () => {
           sizeCv: wallet.features.sizeCv,
           sizeConcentration: wallet.features.sizeConcentration,
           hourOfDayEntropy: wallet.features.hourEntropy,
+          maxIdleHours: wallet.features.maxIdleHours ?? 24,
           distinctTokens: 0,
           gasPriceCv: wallet.features.gasPriceCv,
           methodDiversity: wallet.features.methodDiversity,

@@ -14,12 +14,11 @@ const wallets: EvaluatedWallet[] = data.wallets.map((w: any) => ({
     sizeCv: w.features.sizeCv,
     sizeConcentration: w.features.sizeConcentration,
     hourEntropy: w.features.hourEntropy,
+    maxIdleHours: w.features.maxIdleHours ?? null,
     tradesPerDay: w.features.tradesPerDay,
     gasPriceCv: w.features.gasPriceCv ?? 0,
     methodDiversity: w.features.methodDiversity ?? null,
     medianTradeUsd: w.features.medianTradeUsd ?? 0,
-    sizeCv: w.features.sizeCv ?? null,
-    sizeConcentration: w.features.sizeConcentration ?? null,
   },
 }));
 

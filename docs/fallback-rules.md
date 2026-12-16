@@ -59,6 +59,8 @@ Solana uses its own adapter in `src/sources/solana.ts`.
 - A rate-limited or failed mirror moves to the next mirror. The working mirror stays preferred for later calls.
 - `SOLANA_PAGE_SIZE` bounds the signature page size. Lower it when a wallet's transaction walk would exceed the run timebox.
 - RPC errors throw. They never produce an empty exhausted page. Failed signatures are skipped because they did not execute.
+- `SolanaHistoryOptions.sinceSec` (passed through `ChainHistoryOptions.sinceSec` by `tools/recon.ts history`) prunes signature entries before `getTransaction`: entries with `err !== null` or a known `blockTime > 0 && blockTime < sinceSec` are dropped, while `blockTime === 0` stays conservative and is fetched.
+- If any raw page entry has a known `blockTime < sinceSec`, the page returns `next: null` (window reached). Otherwise `next` is the last raw signature of a full page or `null` for a short page; the cursor counts raw entries, not the filtered list, so pruning does not break pagination.
 
 ## Operational runbook
 

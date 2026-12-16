@@ -29,6 +29,8 @@ export interface TierAddress {
   distinctPools: number;
   firstSeenAt: number;
   lastSeenAt: number;
+  source?: "pool" | "holder";
+  holderTokens?: string[];
 }
 
 export interface TierSnapshot {
@@ -48,6 +50,7 @@ export interface TierDiscoveryReport {
   uniqueWallets: number;
   tiers: TierSnapshot[];
   failureReasons: string[];
+  source?: "pools" | "holders";
 }
 
 export interface DiscoverTierOptions {
@@ -202,6 +205,7 @@ export function aggregateWalletTrades(
       distinctPools: wallet.pools.size,
       firstSeenAt: wallet.firstSeenAt,
       lastSeenAt: wallet.lastSeenAt,
+      source: "pool",
     }),
   );
 
@@ -321,5 +325,6 @@ export async function discoverTiers(options: DiscoverTierOptions): Promise<TierD
     uniqueWallets: aggregate.uniqueWallets,
     tiers: aggregate.tiers,
     failureReasons,
+    source: "pools",
   };
 }

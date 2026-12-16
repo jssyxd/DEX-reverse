@@ -35,16 +35,16 @@ export const MIN_PRICED_SAMPLE = 3;
 export const MIN_METHOD_SAMPLE = 3;
 
 /** A wallet trading more often than this many times a day is not a person. */
-export const BOT_TRADES_PER_DAY = 58.672875436554136;
+export const BOT_TRADES_PER_DAY = 45.3514739229025;
 
 /** Inter-trade gap variation below this reads as machine timing. */
-export const BOT_INTERVAL_CV = 2.699659980376012;
+export const BOT_INTERVAL_CV = 1.155945436412283;
 
 /** Trade size variation below this reads as machine sizing. */
-export const BOT_SIZE_CV = 0;
+export const BOT_SIZE_CV = 0.00037993414547210275;
 
 /** Share of trades repeating the most common size that reads as machine sizing. */
-export const BOT_SIZE_CONCENTRATION = 0.6;
+export const BOT_SIZE_CONCENTRATION = 0.7272727272727273;
 
 /** Gas price variation below this reads as a machine reusing one gas policy. */
 export const BOT_GAS_PRICE_CV = 0;
@@ -53,7 +53,10 @@ export const BOT_GAS_PRICE_CV = 0;
 export const BOT_METHOD_CONCENTRATION = 0.9494949494949495;
 
 /** Hour-of-day entropy below this reads as a machine that never sleeps. */
-export const BOT_MIN_HOUR_ENTROPY = 0;
+export const BOT_MIN_HOUR_ENTROPY = 0.32642377379345094;
+
+/** Fewer idle hours than this reads as a program that never sleeps. */
+export const BOT_MAX_IDLE_HOURS = 23;
 
 function median(values: number[]): number {
   if (values.length === 0) return 0;
@@ -98,6 +101,31 @@ function hourOfDayEntropy(timestamps: number[]): number {
     entropy -= probability * Math.log(probability);
   }
   return entropy / Math.log(24);
+}
+
+/**
+ * Longest circular run of UTC hours with no trade, from 0 to 23.
+ *
+ * Zero when every hour is active or there are no trades at all. A wallet
+ * that trades in one hour only leaves the other 23 silent, so the long way
+ * round the clock is counted rather than the gap between the first and
+ * last hour of the day.
+ */
+export function computeMaxIdleHours(timestamps: number[]): number {
+  if (timestamps.length === 0) return 0;
+  const active = new Array<boolean>(24).fill(false);
+  for (const timestamp of timestamps) {
+    active[new Date(timestamp * 1000).getUTCHours()] = true;
+  }
+  if (active.every(Boolean)) return 0;
+  let longest = 0;
+  for (let start = 0; start < 24; start++) {
+    if (active[start]) continue;
+    let run = 0;
+    while (run < 24 && !active[(start + run) % 24]) run++;
+    if (run > longest) longest = run;
+  }
+  return longest;
 }
 
 /**
@@ -209,6 +237,7 @@ export function computeFeatures(trades: TradeRecord[]): Features {
     sizeConcentration:
       volumes.length >= MIN_PRICED_SAMPLE ? sizeConcentration(volumes) : null,
     hourOfDayEntropy: hourOfDayEntropy(sorted.map((trade) => trade.blockTimestamp)),
+    maxIdleHours: computeMaxIdleHours(sorted.map((trade) => trade.blockTimestamp)),
     distinctTokens: new Set(outLegs.map((leg) => leg.token)).size,
     gasPriceCv: coefficientOfVariation(gasPrices),
     methodDiversity,

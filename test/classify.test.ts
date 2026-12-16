@@ -88,7 +88,7 @@ describe("feature computation", () => {
     const gaps = [0, 900, 120, 4000, 60, 9000, 45, 300, 7000, 2000, 30, 500, 8000, 90, 1500, 3600, 20, 6000, 400, 250];
     const trades = buildTrades(
       gaps.map((gap, index) => ({
-        timestamp: 1000 + gap * (index + 1),
+        timestamp: 1000 + Math.round(gap * (index + 1) * 0.4),
         volumeUsd: 100 + index * 37,
         method: index % 3 === 0 ? "swap" : "transfer",
         gasPrice: BigInt(10_000_000_000 + index * 3_000_000_000),
@@ -125,7 +125,14 @@ describe("classification", () => {
     expect(verdict.confidence).toBeGreaterThan(0.5);
     expect(verdict.evidence.map((item) => item.kind)).toContain("interval-regularity");
     expect(verdict.evidence.map((item) => item.kind)).toContain("method-repetition");
-    expect(verdict.evidence.every((item) => item.direction === "bot")).toBe(true);
+    const supporting = verdict.evidence.filter((item) => item.direction === "bot");
+    expect(supporting.map((item) => item.kind)).toContain("interval-regularity");
+    expect(supporting.map((item) => item.kind)).toContain("method-repetition");
+    expect(
+      verdict.evidence
+        .filter((item) => item.direction === "human")
+        .every((item) => item.note.startsWith("Against that verdict:")),
+    ).toBe(true);
     expect(verdict.ruleHypotheses.map((rule) => rule.kind)).toContain("method-repetition");
     expect(verdict.ruleHypotheses.find((rule) => rule.kind === "method-repetition")?.matchRate).toBe(1);
   });
@@ -134,7 +141,7 @@ describe("classification", () => {
     const gaps = [0, 900, 120, 4000, 60, 9000, 45, 300, 7000, 2000, 30, 500, 8000, 90, 1500, 3600, 20, 6000, 400, 250];
     const trades = buildTrades(
       gaps.map((gap, index) => ({
-        timestamp: 1000 + gap * (index + 1),
+        timestamp: 1000 + Math.round(gap * (index + 1) * 0.4),
         volumeUsd: 100 + index * 37,
         method: index % 3 === 0 ? "swap" : "transfer",
         gasPrice: BigInt(10_000_000_000 + index * 3_000_000_000),

@@ -25,6 +25,8 @@ export interface SolanaHistoryOptions {
   call?: (method: string, params: unknown[]) => Promise<unknown>;
   /** Max `getTransaction` calls in flight per page. Default 5. */
   concurrency?: number;
+  /** Drop signatures older than this unix time; the walk stops at the cutoff. */
+  sinceSec?: number;
 }
 
 /** A signature list entry, the walk unit of `getSignaturesForAddress`. */
@@ -380,6 +382,7 @@ function nativeSolMovement(
 export class SolanaHistory implements WalletFlowSource, WalletTxSource {
   private readonly pageSize: number;
   private readonly concurrency: number;
+  private readonly sinceSec: number | null;
   private readonly call: (method: string, params: unknown[]) => Promise<unknown>;
   /** `${wallet}:${signature}` to parsed transaction, shared across streams. */
   private readonly memo = new Map<string, ParsedTransaction>();
@@ -400,6 +403,10 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
         ? envPageSize
         : SOLANA_PAGE_SIZE);
     this.concurrency = options.concurrency ?? 5;
+    this.sinceSec =
+      options.sinceSec !== undefined && Number.isFinite(options.sinceSec)
+        ? options.sinceSec
+        : null;
     this.call = options.call ?? defaultRpcCall(rpcUrls);
   }
 
@@ -479,15 +486,30 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
       .map(parseSignatureEntry)
       .filter((entry): entry is SignatureEntry => entry !== null);
 
-    // A failed signature names a transaction that never happened, so it is
-    // not a movement of anything.
-    const live = entries.filter((entry) => entry.err === null);
+    const cutoff = this.sinceSec;
+    // Any known entry older than the window means this page crossed the
+    // cutoff, so the walk ends here even if the page was full.
+    const reachedCutoff =
+      cutoff !== null &&
+      entries.some((entry) => entry.blockTime > 0 && entry.blockTime < cutoff);
 
-    // The cursor names the last signature of a full page; a short page means
-    // the walk reached the beginning.
-    const next = entries.length === this.pageSize
-      ? entries[entries.length - 1]?.signature ?? null
-      : null;
+    // A failed signature names a transaction that never happened, and an
+    // entry older than the window is outside it. Unknown block times stay
+    // conservative and are fetched.
+    const live = entries.filter(
+      (entry) =>
+        entry.err === null &&
+        !(cutoff !== null && entry.blockTime > 0 && entry.blockTime < cutoff),
+    );
+
+    // The cursor names the last raw signature of a full page; filtering
+    // must not shorten the page count or lose pagination. A short page
+    // means the walk reached the beginning.
+    const next = reachedCutoff
+      ? null
+      : entries.length === this.pageSize
+        ? entries[entries.length - 1]?.signature ?? null
+        : null;
 
     const page = { entries: live, next };
     if (this.signaturePages.size > 20_000) this.signaturePages.clear();

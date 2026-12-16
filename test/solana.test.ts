@@ -156,3 +156,110 @@ describe("Solana fallback transport", () => {
     }
   });
 });
+
+describe("Solana cutoff pruning", () => {
+  const wallet = parseAddress("A7dJAM7v54Vj4C78oAsmvvfQTz6BRsxtgZRqKpQYe5v9", "solana");
+  const SIG_A = "2EMAPHUAv367itdcp4yHHj8Ms1Dt4oFU6MwC6Y3oVoqqHBaZpvrYdj55us2YYZhh8unvfQnVDGCR5aAKPAfVgug8";
+  const SIG_B = `${SIG_A.slice(0, -1)}9`;
+  const SIG_C = `${SIG_A.slice(0, -1)}a`;
+
+  function txResult(blockTime: number): unknown {
+    return {
+      result: {
+        slot: 1,
+        blockTime,
+        transaction: { message: { accountKeys: [] } },
+        meta: {
+          preTokenBalances: [],
+          postTokenBalances: [
+            {
+              mint: "6exBe7DWtZrpJvwELS6tHFkp42LXY5qisxVeCZBipump",
+              owner: wallet as string,
+              uiTokenAmount: { amount: "10", decimals: 6 },
+            },
+          ],
+          preBalances: [],
+          postBalances: [],
+          fee: "4000",
+        },
+      },
+    };
+  }
+
+  test("old entries are not passed to getTransaction and next becomes null at cutoff", async () => {
+    const fetched: string[] = [];
+    const history = new SolanaHistory({
+      pageSize: 2,
+      sinceSec: 150,
+      concurrency: 1,
+      call: async (method, params) => {
+        if (method === "getSignaturesForAddress") {
+          return {
+            result: [
+              { signature: SIG_A, slot: 2, blockTime: 200, err: null },
+              { signature: SIG_B, slot: 1, blockTime: 100, err: null },
+            ],
+          };
+        }
+        fetched.push(params[0] as string);
+        return txResult(200);
+      },
+    });
+
+    const page = await history.walletFlows("solana", wallet, null);
+    expect(fetched).toEqual([SIG_A]);
+    expect(page.next).toBeNull();
+    expect(page.items).toHaveLength(1);
+  });
+
+  test("a failed signature is skipped but still counts for the page cursor", async () => {
+    const fetched: string[] = [];
+    const history = new SolanaHistory({
+      pageSize: 3,
+      concurrency: 1,
+      call: async (method, params) => {
+        if (method === "getSignaturesForAddress") {
+          return {
+            result: [
+              { signature: SIG_A, slot: 3, blockTime: 300, err: null },
+              { signature: SIG_B, slot: 2, blockTime: 200, err: null },
+              { signature: SIG_C, slot: 1, blockTime: 100, err: { code: 1 } },
+            ],
+          };
+        }
+        fetched.push(params[0] as string);
+        return txResult(300);
+      },
+    });
+
+    const page = await history.walletFlows("solana", wallet, null);
+    expect(fetched).toEqual([SIG_A, SIG_B]);
+    expect(page.next).toBe(SIG_C);
+    expect(page.items).toHaveLength(2);
+  });
+
+  test("an unknown blockTime stays in the page and preserves pagination", async () => {
+    const fetched: string[] = [];
+    const history = new SolanaHistory({
+      pageSize: 2,
+      sinceSec: 150,
+      concurrency: 1,
+      call: async (method, params) => {
+        if (method === "getSignaturesForAddress") {
+          return {
+            result: [
+              { signature: SIG_A, slot: 2, blockTime: 200, err: null },
+              { signature: SIG_B, slot: 1, blockTime: 0, err: null },
+            ],
+          };
+        }
+        fetched.push(params[0] as string);
+        return txResult(200);
+      },
+    });
+
+    const page = await history.walletFlows("solana", wallet, null);
+    expect(fetched).toEqual([SIG_A, SIG_B]);
+    expect(page.next).toBe(SIG_B);
+  });
+});

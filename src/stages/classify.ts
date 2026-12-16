@@ -22,6 +22,7 @@ import {
   BOT_GAS_PRICE_CV,
   BOT_INTERVAL_CV,
   BOT_METHOD_CONCENTRATION,
+  BOT_MAX_IDLE_HOURS,
   BOT_MIN_HOUR_ENTROPY,
   BOT_SIZE_CONCENTRATION,
   BOT_SIZE_CV,
@@ -356,6 +357,21 @@ function readingsOf(features: Features): Reading[] {
       threshold: BOT_MIN_HOUR_ENTROPY,
       note: `Trading is confined to a narrow band of the day (spread ${features.hourOfDayEntropy.toFixed(2)} against a threshold of ${BOT_MIN_HOUR_ENTROPY}).`,
       humanNote: `Trading spreads across the day the way a person's does (spread ${features.hourOfDayEntropy.toFixed(2)} against a threshold of ${BOT_MIN_HOUR_ENTROPY}).`,
+    },
+    {
+      kind: "idle-window",
+      weight: 1,
+      unit: "hours",
+      measured: true,
+      fires: features.maxIdleHours < BOT_MAX_IDLE_HOURS,
+      severity:
+        BOT_MAX_IDLE_HOURS > 0
+          ? clamp01(1 - features.maxIdleHours / BOT_MAX_IDLE_HOURS)
+          : 0,
+      observed: features.maxIdleHours,
+      threshold: BOT_MAX_IDLE_HOURS,
+      note: `The wallet trades around the clock with no long silent stretch (longest idle run ${features.maxIdleHours.toFixed(0)} hours against a threshold of ${BOT_MAX_IDLE_HOURS} hours).`,
+      humanNote: `The wallet leaves a long stretch of the day without trades (longest idle run ${features.maxIdleHours.toFixed(0)} hours against a threshold of ${BOT_MAX_IDLE_HOURS} hours).`,
     },
     {
       kind: "gas-price-regularity",

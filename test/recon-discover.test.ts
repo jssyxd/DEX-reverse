@@ -5,6 +5,7 @@ import {
   discoverTiers,
   persistDiscoveredTrades,
 } from "../src/recon/discover";
+import { discoverHolderTiers } from "../src/recon/holders";
 import { Store } from "../src/store/store";
 import { parseAddress } from "../src/domain/ids";
 
@@ -176,6 +177,7 @@ describe("aggregateWalletTrades", () => {
         distinctPools: 2,
         firstSeenAt: 100,
         lastSeenAt: 300,
+        source: "pool",
       },
     ]);
   });
@@ -267,6 +269,7 @@ describe("discoverTiers", () => {
     expect(report.poolsFailed).toBe(0);
     expect(report.tradesSeen).toBe(3);
     expect(report.uniqueWallets).toBe(2);
+    expect(report.source).toBe("pools");
     expect(report.failureReasons).toEqual([]);
     expect(report.targets).toEqual([1, 3]);
     expect(Number.isNaN(Date.parse(report.generatedAt))).toBe(false);
@@ -515,5 +518,170 @@ describe("discoverTiers onTrades and persistence", () => {
     expect(trades[0]?.volumeUsd).toBe(42);
     expect(trades[0]?.legs.map((leg) => leg.direction).sort()).toEqual(["in", "out"]);
     store.close();
+  });
+});
+
+describe("discoverHolderTiers", () => {
+  const TOKEN_A = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48";
+  const TOKEN_B = "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2";
+  const HOST = "https://eth.blockscout.com";
+
+  test("filters contracts, dedupes in first-seen order, paginates, and slices tiers", async () => {
+    const w1 = walletAddress(1);
+    const w2 = walletAddress(2);
+    const w3 = walletAddress(3);
+    const w4 = walletAddress(4);
+    const w5 = walletAddress(5);
+    const calls = mockFetch((url) => {
+      if (url === `${HOST}/api/v2/tokens/${TOKEN_A}/holders`) {
+        return jsonResponse({
+          items: [
+            { address: { hash: w1.toUpperCase(), is_contract: false } },
+            { address: { hash: w2, is_contract: true } },
+            { address: { hash: w3, is_contract: false } },
+          ],
+          next_page_params: { items_count: 3, page: 2 },
+        });
+      }
+      if (url === `${HOST}/api/v2/tokens/${TOKEN_A}/holders?items_count=3&page=2`) {
+        return jsonResponse({
+          items: [
+            { address: { hash: w1, is_contract: false } },
+            { address: { hash: w5, is_contract: false } },
+          ],
+          next_page_params: null,
+        });
+      }
+      if (url === `${HOST}/api/v2/tokens/${TOKEN_B}/holders`) {
+        return jsonResponse({
+          items: [
+            { address: { hash: w3, is_contract: false } },
+            { address: { hash: w4, is_contract: false } },
+          ],
+          next_page_params: null,
+        });
+      }
+      throw new Error(`unexpected url ${url}`);
+    });
+
+    const report = await discoverHolderTiers({
+      network: "eth",
+      tokens: [TOKEN_A, TOKEN_B],
+      pages: 4,
+      targets: [10, 2],
+      minIntervalMs: 0,
+    });
+
+    expect(calls).toEqual([
+      `${HOST}/api/v2/tokens/${TOKEN_A}/holders`,
+      `${HOST}/api/v2/tokens/${TOKEN_A}/holders?items_count=3&page=2`,
+      `${HOST}/api/v2/tokens/${TOKEN_B}/holders`,
+    ]);
+    expect(report.source).toBe("holders");
+    expect(report).toMatchObject({
+      network: "eth",
+      targets: [2, 10],
+      poolsScanned: 0,
+      poolsFailed: 0,
+      tradesSeen: 0,
+      uniqueWallets: 4,
+      failureReasons: [],
+    });
+    expect(report.tiers.map((tier) => tier.target)).toEqual([2, 10]);
+    expect(report.tiers[0]).toMatchObject({ target: 2, reached: true, count: 2 });
+    expect(report.tiers[1]).toMatchObject({ target: 10, reached: false, count: 4 });
+    expect(report.tiers[1]?.addresses.map((entry) => entry.address)).toEqual([
+      w1,
+      w3,
+      w5,
+      w4,
+    ]);
+    expect(report.tiers[1]?.addresses.every((entry) => entry.source === "holder")).toBe(true);
+    expect(
+      report.tiers[1]?.addresses.map((entry) => ({
+        tradeCount: entry.tradeCount,
+        buyCount: entry.buyCount,
+        sellCount: entry.sellCount,
+        totalVolumeUsd: entry.totalVolumeUsd,
+        distinctPools: entry.distinctPools,
+      })),
+    ).toEqual(
+      Array.from({ length: 4 }, () => ({
+        tradeCount: 0,
+        buyCount: 0,
+        sellCount: 0,
+        totalVolumeUsd: 0,
+        distinctPools: 0,
+      })),
+    );
+    const byAddress = new Map(
+      report.tiers[1]!.addresses.map((entry) => [entry.address, entry]),
+    );
+    expect(byAddress.get(w1)?.holderTokens).toEqual([TOKEN_A]);
+    expect(byAddress.get(w3)?.holderTokens).toEqual([TOKEN_A, TOKEN_B]);
+    expect(byAddress.get(w4)?.holderTokens).toEqual([TOKEN_B]);
+  });
+
+  test("stops after the page budget and honours maxWallets", async () => {
+    const w1 = walletAddress(1);
+    const w2 = walletAddress(2);
+    const calls = mockFetch((url) => {
+      if (url === `${HOST}/api/v2/tokens/${TOKEN_A}/holders`) {
+        return jsonResponse({
+          items: [
+            { address: { hash: w1, is_contract: false } },
+            { address: { hash: w2, is_contract: false } },
+          ],
+          next_page_params: { page: 2 },
+        });
+      }
+      throw new Error(`unexpected url ${url}`);
+    });
+
+    const report = await discoverHolderTiers({
+      network: "eth",
+      tokens: [TOKEN_A, TOKEN_B],
+      pages: 1,
+      maxWallets: 1,
+      targets: [5],
+      minIntervalMs: 0,
+    });
+
+    expect(calls).toEqual([`${HOST}/api/v2/tokens/${TOKEN_A}/holders`]);
+    expect(report.uniqueWallets).toBe(1);
+    expect(report.tiers[0]).toMatchObject({ target: 5, reached: false, count: 1 });
+  });
+
+  test("rejects a network without a Blockscout host", async () => {
+    await expect(
+      discoverHolderTiers({ network: "solana", tokens: [TOKEN_A] }),
+    ).rejects.toThrow(/Blockscout/);
+  });
+
+  test("records a token failure and continues with the next token", async () => {
+    const w1 = walletAddress(1);
+    mockFetch((url) => {
+      if (url === `${HOST}/api/v2/tokens/${TOKEN_A}/holders`) {
+        return new Response("token failed", { status: 404, statusText: "Not Found" });
+      }
+      if (url === `${HOST}/api/v2/tokens/${TOKEN_B}/holders`) {
+        return jsonResponse({
+          items: [{ address: { hash: w1, is_contract: false } }],
+          next_page_params: null,
+        });
+      }
+      throw new Error(`unexpected url ${url}`);
+    });
+
+    const report = await discoverHolderTiers({
+      network: "eth",
+      tokens: [TOKEN_A, TOKEN_B],
+      pages: 1,
+      minIntervalMs: 0,
+    });
+
+    expect(report.uniqueWallets).toBe(1);
+    expect(report.failureReasons).toHaveLength(1);
+    expect(report.failureReasons[0]).toContain("token failed");
   });
 });

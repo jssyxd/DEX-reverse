@@ -28,8 +28,9 @@ import { HistoryStage } from "../src/stages/history";
 import { recordPoolTrade } from "../src/stages/discover";
 import { poolKey } from "../src/domain/ids";
 import { Store } from "../src/store/store";
-import { computeFeatures } from "../src/stages/features";
-import { currentThresholds, describe, evaluateClassifier } from "./evaluate";
+import { computeFeatures, computeMaxIdleHours } from "../src/stages/features";
+import { balancedAccuracy, currentThresholds, describe, evaluateClassifier } from "./evaluate";
+import type { Thresholds } from "./evaluate";
 import type { Network } from "../src/domain/types";
 
 const NETWORK = "eth";
@@ -80,6 +81,7 @@ export interface LabelledWallet {
     routerCalls: number;
     plainCoinSends: number;
   };
+  features?: FlowFeatures;
 }
 
 /** The structure of a wallet's transactions, as the label reads it. */
@@ -115,6 +117,7 @@ export interface FlowFeatures {
   sizeCv: number;
   sizeConcentration: number;
   hourEntropy: number;
+  maxIdleHours: number | null;
   tradesPerDay: number;
   medianIntervalMs: number;
   medianTradeUsd: number;
@@ -148,7 +151,7 @@ export function bestThreshold(
       const bot =
         direction === "lowerIsBot"
           ? sample.value < threshold
-          : sample.value >= threshold;
+          : sample.value > threshold;
       if (bot) {
         if (sample.label === "bot") trueBot += 1;
         else falseBot += 1;
@@ -241,6 +244,7 @@ const featureNames: Array<keyof FlowFeatures> = [
   "sizeCv",
   "sizeConcentration",
   "hourEntropy",
+  "maxIdleHours",
   "tradesPerDay",
   "medianIntervalMs",
   "medianTradeUsd",
@@ -252,6 +256,7 @@ const directions: Record<string, "lowerIsBot" | "higherIsBot"> = {
   sizeCv: "lowerIsBot",
   sizeConcentration: "higherIsBot",
   hourEntropy: "lowerIsBot",
+  maxIdleHours: "lowerIsBot",
   tradesPerDay: "higherIsBot",
   medianIntervalMs: "lowerIsBot",
   medianTradeUsd: "lowerIsBot",
@@ -409,6 +414,7 @@ async function collect(): Promise<void> {
         sizeCv: computed.sizeCv,
         sizeConcentration: computed.sizeConcentration,
         hourEntropy: computed.hourOfDayEntropy,
+        maxIdleHours: computed.maxIdleHours,
         tradesPerDay: computed.tradesPerDay,
         medianIntervalMs: computed.medianIntervalMs,
         medianTradeUsd: computed.medianTradeUsd,
@@ -446,11 +452,50 @@ async function collect(): Promise<void> {
   console.error(`wrote ${LABELLED_CACHE}`);
 }
 
+/**
+ * Add maxIdleHours to labelled wallets collected before the feature existed.
+ *
+ * The feature is measured from the cached pool-scan trades when the wallet
+ * appears there. A wallet the scan never saw stays null rather than being
+ * guessed at. Already-populated files are left alone, so the backfill is
+ * repeatable.
+ */
+async function ensureMaxIdleHours(): Promise<void> {
+  const data = (await Bun.file(LABELLED_CACHE).json()) as {
+    wallets: Array<{ address: string; features: Record<string, unknown> }>;
+    [key: string]: unknown;
+  };
+  if (!data.wallets.some((wallet) => !("maxIdleHours" in wallet.features))) return;
+  if (!(await Bun.file(SCAN_CACHE).exists())) {
+    throw new Error(`${SCAN_CACHE} is needed to measure maxIdleHours for the labelled wallets`);
+  }
+  const scan = (await Bun.file(SCAN_CACHE).json()) as ScanCache;
+  let measured = 0;
+  let absent = 0;
+  for (const wallet of data.wallets) {
+    if (!Object.prototype.hasOwnProperty.call(scan.tradesByWallet, wallet.address)) {
+      wallet.features.maxIdleHours = null;
+      absent += 1;
+      continue;
+    }
+    const trades = scan.tradesByWallet[wallet.address] ?? [];
+    wallet.features.maxIdleHours = computeMaxIdleHours(
+      trades.map((trade) => trade.timestamp),
+    );
+    measured += 1;
+  }
+  await writeFile(LABELLED_CACHE, JSON.stringify(data, null, 2));
+  console.error(
+    `measured maxIdleHours for ${measured} labelled wallets (${absent} absent from ${SCAN_CACHE}, recorded as null)`,
+  );
+}
+
 /** Fit the thresholds against the collected set and report the result. */
 async function fit(): Promise<void> {
   if (!(await Bun.file(LABELLED_CACHE).exists())) {
     await collect();
   }
+  await ensureMaxIdleHours();
   const data = (await Bun.file(LABELLED_CACHE).json()) as {
     capturedAt: string;
     network: string;
@@ -471,38 +516,60 @@ async function fit(): Promise<void> {
 
   console.error("\nfeature distribution");
   for (const name of featureNames) {
-    const botValues = bots.map((entry) => entry.features[name]).sort((a, b) => a - b);
-    const humanValues = humans.map((entry) => entry.features[name]).sort((a, b) => a - b);
+    const valuesOf = (entries: typeof data.wallets) =>
+      entries
+        .map((entry) => entry.features[name])
+        .filter((value): value is number => typeof value === "number")
+        .sort((a, b) => a - b);
+    const botValues = valuesOf(bots);
+    const humanValues = valuesOf(humans);
     const median = (values: number[]) =>
       values.length === 0 ? 0 : values[Math.floor(values.length / 2)] ?? 0;
     console.error(
-      `  ${name.padEnd(20)} bot median ${median(botValues).toFixed(3).padStart(10)}  human median ${median(humanValues).toFixed(3).padStart(10)}`,
+      `  ${name.padEnd(20)} bot median ${median(botValues).toFixed(3).padStart(10)}  human median ${median(humanValues).toFixed(3).padStart(10)}  (${botValues.length + humanValues.length} measured)`,
     );
   }
 
   console.error("\nfitted thresholds");
-  const fitted: Record<string, { threshold: number; accuracy: number; separation: number }> = {};
+  const shippedThresholds = currentThresholds();
+  const fittedThresholds: Thresholds = { ...shippedThresholds };
+  const results: Record<
+    string,
+    { threshold: number; accuracy: number; separation: number; samples: number }
+  > = {};
   for (const name of featureNames) {
-    const samples = data.wallets.map((entry) => ({
-      value: entry.features[name],
-      label: entry.label,
-    }));
+    const samples = data.wallets
+      .map((entry) => ({
+        value: entry.features[name],
+        label: entry.label,
+      }))
+      .filter(
+        (sample): sample is { value: number; label: "bot" | "human" } =>
+          typeof sample.value === "number",
+      );
+    if (samples.length === 0) {
+      const fallback =
+        name in shippedThresholds ? shippedThresholds[name as keyof Thresholds] : 0;
+      results[name] = { threshold: fallback, accuracy: 0, separation: 0, samples: 0 };
+      console.error(
+        `  ${name.padEnd(20)} threshold ${fallback.toFixed(4).padStart(12)}  skipped (no measured samples)`,
+      );
+      continue;
+    }
     const result = bestThreshold(samples, directions[name] ?? "lowerIsBot");
-    fitted[name] = result;
+    results[name] = { ...result, samples: samples.length };
+    if (name in shippedThresholds) {
+      (fittedThresholds as Record<string, number>)[name] = result.threshold;
+    }
     console.error(
-      `  ${name.padEnd(20)} threshold ${result.threshold.toFixed(4).padStart(12)}  accuracy ${(result.accuracy * 100).toFixed(1)}%  separation ${result.separation.toFixed(3)}`,
+      `  ${name.padEnd(20)} threshold ${result.threshold.toFixed(4).padStart(12)}  accuracy ${(result.accuracy * 100).toFixed(1)}%  separation ${result.separation.toFixed(3)}  samples ${samples.length}`,
     );
   }
 
   // The classifier as a whole is judged on the labelled set, because the
   // thresholds only matter together.
-  const before = evaluateClassifier(data.wallets, currentThresholds());
-  const withFitted = evaluateClassifier(data.wallets, {
-    ...currentThresholds(),
-    ...Object.fromEntries(
-      Object.entries(fitted).map(([name, result]) => [name, result.threshold]),
-    ),
-  } as never);
+  const before = evaluateClassifier(data.wallets, shippedThresholds);
+  const withFitted = evaluateClassifier(data.wallets, fittedThresholds);
   console.error("\nwhole classifier");
   console.error(`  current thresholds : ${describe(before)}`);
   console.error(`  fitted thresholds  : ${describe(withFitted)}`);
@@ -514,30 +581,62 @@ async function fit(): Promise<void> {
   const splitAt = Math.floor(byAddress.length * 0.7);
   const train = byAddress.slice(0, splitAt);
   const heldOut = byAddress.slice(splitAt);
-  const heldOutFitted: Record<string, number> = {};
+  const heldOutThresholds: Thresholds = { ...shippedThresholds };
   for (const name of featureNames) {
-    const samples = train.map((entry) => ({
-      value: entry.features[name],
-      label: entry.label,
-    }));
-    heldOutFitted[name] = bestThreshold(samples, directions[name] ?? "lowerIsBot").threshold;
+    const samples = train
+      .map((entry) => ({
+        value: entry.features[name],
+        label: entry.label,
+      }))
+      .filter(
+        (sample): sample is { value: number; label: "bot" | "human" } =>
+          typeof sample.value === "number",
+      );
+    if (samples.length === 0 || !(name in shippedThresholds)) continue;
+    (heldOutThresholds as Record<string, number>)[name] = bestThreshold(
+      samples,
+      directions[name] ?? "lowerIsBot",
+    ).threshold;
   }
-  const heldOutScore = evaluateClassifier(heldOut, {
-    ...currentThresholds(),
-    ...heldOutFitted,
-  } as never);
+  const heldOutScore = evaluateClassifier(heldOut, heldOutThresholds);
+  const heldOutShippedScore = evaluateClassifier(heldOut, shippedThresholds);
+  const heldOutBalanced = balancedAccuracy(heldOut, heldOutThresholds);
+  const heldOutShippedBalanced = balancedAccuracy(heldOut, shippedThresholds);
+  const heldOutSummary = {
+    train: train.length,
+    test: heldOut.length,
+    fitted: heldOutBalanced,
+    shipped: heldOutShippedBalanced,
+    improvement: heldOutBalanced - heldOutShippedBalanced,
+    fittedAccuracy: heldOutScore.accuracy,
+    shippedAccuracy: heldOutShippedScore.accuracy,
+  };
   console.error("\nheld-out validation");
   console.error(`  train ${train.length} wallets, test ${heldOut.length} wallets`);
   console.error(`  held-out classifier: ${describe(heldOutScore)}`);
+
+  const readings = featureNames.map((name) => ({
+    name,
+    threshold: results[name]?.threshold ?? 0,
+    higherIsBot: directions[name] === "higherIsBot",
+    accuracy: results[name]?.accuracy ?? 0,
+    separation: results[name]?.separation ?? 0,
+    samples: results[name]?.samples ?? 0,
+    carries: (results[name]?.accuracy ?? 0) >= 0.65,
+  }));
 
   await writeFile(
     "tools/fitted-thresholds.json",
     JSON.stringify(
       {
         capturedAt: data.capturedAt,
-        fitted,
-        current: currentThresholds(),
-        evaluation: { current: before, fitted: withFitted },
+        labelCounts: { bots: bots.length, humans: humans.length },
+        shipped: shippedThresholds,
+        shippedEvaluation: before,
+        fitted: fittedThresholds,
+        fittedEvaluation: withFitted,
+        heldOut: heldOutSummary,
+        readings,
       },
       null,
       2,
