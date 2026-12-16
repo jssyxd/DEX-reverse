@@ -1,0 +1,355 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import type { GeckoTradeDraft } from "../src/sources/adapters";
+import { aggregateWalletTrades, discoverTiers } from "../src/recon/discover";
+
+const originalFetch = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+function walletAddress(n: number): string {
+  return `0x${n.toString(16).padStart(40, "0")}`;
+}
+
+function txHash(n: number): string {
+  return `0x${n.toString(16).padStart(64, "0")}`;
+}
+
+function addr(n: number): GeckoTradeDraft["wallet"] {
+  return walletAddress(n) as GeckoTradeDraft["wallet"];
+}
+
+function draft(
+  wallet: number,
+  options: {
+    pool?: string;
+    kind?: "buy" | "sell";
+    volumeUsd?: number;
+    blockTimestamp?: number;
+  } = {},
+): GeckoTradeDraft {
+  return {
+    network: "eth",
+    pool: (options.pool ?? "pool-a") as GeckoTradeDraft["pool"],
+    wallet: addr(wallet),
+    txHash: txHash(wallet) as GeckoTradeDraft["txHash"],
+    blockNumber: 1,
+    blockTimestamp: options.blockTimestamp ?? 1_000,
+    kind: options.kind ?? "buy",
+    fromToken: `0x${"a".repeat(40)}` as GeckoTradeDraft["fromToken"],
+    toToken: `0x${"b".repeat(40)}` as GeckoTradeDraft["toToken"],
+    fromAmountHuman: "1",
+    toAmountHuman: "1",
+    volumeUsd: options.volumeUsd ?? 10,
+    fromPriceUsd: 1,
+    toPriceUsd: 1,
+  };
+}
+
+function jsonResponse(body: unknown, status = 200, statusText = "OK"): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    statusText,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function mockFetch(handler: (url: string) => Response): string[] {
+  const calls: string[] = [];
+  globalThis.fetch = ((input: unknown) => {
+    let url: string;
+    if (typeof input === "string") url = input;
+    else if (input instanceof URL) url = input.href;
+    else if (input instanceof Request) url = input.url;
+    else url = String(input);
+    calls.push(url);
+    return Promise.resolve(handler(url));
+  }) as typeof fetch;
+  return calls;
+}
+
+function poolWire(address: string): unknown {
+  return {
+    id: `eth_${address}`,
+    type: "pool",
+    attributes: {
+      address,
+      name: `Pool ${address}`,
+      reserve_in_usd: "1000",
+      volume_usd: { h24: "100" },
+    },
+  };
+}
+
+function tradeWire(options: {
+  wallet: string;
+  tx: string;
+  ts: string;
+  kind: "buy" | "sell";
+  volume: string;
+  anomalous?: boolean;
+}): unknown {
+  return {
+    id: `trade-${options.tx}`,
+    type: "trade",
+    attributes: {
+      block_number: 1,
+      block_timestamp: options.ts,
+      tx_hash: options.tx,
+      tx_from_address: options.wallet,
+      kind: options.kind,
+      from_token_address: `0x${"a".repeat(40)}`,
+      to_token_address: `0x${"b".repeat(40)}`,
+      from_token_amount: "1",
+      to_token_amount: "2",
+      price_from_in_usd: "1",
+      price_to_in_usd: "1",
+      volume_in_usd: options.volume,
+      is_anomalous: options.anomalous ?? false,
+    },
+  };
+}
+
+describe("aggregateWalletTrades", () => {
+  test("ranks by volume desc, then trade count desc, then address asc", () => {
+    const trades: GeckoTradeDraft[] = [
+      draft(2, { volumeUsd: 100, blockTimestamp: 10 }),
+      draft(1, { volumeUsd: 100, blockTimestamp: 10 }),
+      draft(1, { volumeUsd: 100, blockTimestamp: 20 }),
+      draft(3, { volumeUsd: 100, blockTimestamp: 10 }),
+      draft(4, { volumeUsd: 250, blockTimestamp: 10 }),
+    ];
+    const { ranked } = aggregateWalletTrades("eth", trades);
+    expect(ranked.map((row) => row.address)).toEqual([
+      walletAddress(4),
+      walletAddress(1),
+      walletAddress(2),
+      walletAddress(3),
+    ]);
+    expect(ranked.map((row) => row.rank)).toEqual([1, 2, 3, 4]);
+  });
+
+  test("builds ascending tiers, marking reached versus partial counts", () => {
+    const trades: GeckoTradeDraft[] = [
+      draft(1, { volumeUsd: 30, blockTimestamp: 1 }),
+      draft(2, { volumeUsd: 20, blockTimestamp: 1 }),
+      draft(3, { volumeUsd: 10, blockTimestamp: 1 }),
+    ];
+    const { tiers, uniqueWallets } = aggregateWalletTrades("eth", trades, [5, 2, 3]);
+    expect(uniqueWallets).toBe(3);
+    expect(tiers.map((tier) => tier.target)).toEqual([2, 3, 5]);
+    expect(tiers[0]).toMatchObject({ target: 2, reached: true, count: 2 });
+    expect(tiers[0]?.addresses.map((row) => row.address)).toEqual([
+      walletAddress(1),
+      walletAddress(2),
+    ]);
+    expect(tiers[1]).toMatchObject({ target: 3, reached: true, count: 3 });
+    expect(tiers[2]).toMatchObject({ target: 5, reached: false, count: 3 });
+  });
+
+  test("dedupes a wallet across pools and tracks counts, volume, pools, and seen range", () => {
+    const trades: GeckoTradeDraft[] = [
+      draft(1, { pool: "pool-a", kind: "buy", volumeUsd: 10, blockTimestamp: 100 }),
+      draft(1, { pool: "pool-b", kind: "sell", volumeUsd: 20, blockTimestamp: 300 }),
+      draft(1, { pool: "pool-a", kind: "buy", volumeUsd: 5, blockTimestamp: 200 }),
+    ];
+    const { ranked, uniqueWallets } = aggregateWalletTrades("eth", trades, [10]);
+    expect(uniqueWallets).toBe(1);
+    expect(ranked).toEqual([
+      {
+        rank: 1,
+        address: walletAddress(1),
+        tradeCount: 3,
+        buyCount: 2,
+        sellCount: 1,
+        totalVolumeUsd: 35,
+        distinctPools: 2,
+        firstSeenAt: 100,
+        lastSeenAt: 300,
+      },
+    ]);
+  });
+
+  test("empty trades yield no wallets and all default tiers unreached", () => {
+    const { ranked, tiers, uniqueWallets } = aggregateWalletTrades("eth", []);
+    expect(ranked).toEqual([]);
+    expect(uniqueWallets).toBe(0);
+    expect(tiers.map((tier) => tier.target)).toEqual([10, 100, 1000, 2000]);
+    for (const tier of tiers) {
+      expect(tier.reached).toBe(false);
+      expect(tier.count).toBe(0);
+      expect(tier.addresses).toEqual([]);
+    }
+  });
+});
+
+describe("discoverTiers", () => {
+  test("walks pools up to maxPools, skips anomalous trades, and reports progress", async () => {
+    const poolA = `0x${"1".repeat(40)}`;
+    const poolB = `0x${"2".repeat(40)}`;
+    const poolC = `0x${"3".repeat(40)}`;
+
+    const calls = mockFetch((url) => {
+      if (url.includes("/pools?page=1")) {
+        return jsonResponse({ data: [poolWire(poolA), poolWire(poolB), poolWire(poolC)] });
+      }
+      if (url.endsWith(`/pools/${poolA}/trades`)) {
+        return jsonResponse({
+          data: [
+            tradeWire({
+              wallet: walletAddress(1),
+              tx: txHash(1),
+              ts: "2026-12-16T00:00:00Z",
+              kind: "buy",
+              volume: "1000",
+            }),
+            tradeWire({
+              wallet: walletAddress(2),
+              tx: txHash(2),
+              ts: "2026-12-16T00:01:00Z",
+              kind: "sell",
+              volume: "500",
+            }),
+          ],
+        });
+      }
+      if (url.endsWith(`/pools/${poolB}/trades`)) {
+        return jsonResponse({
+          data: [
+            tradeWire({
+              wallet: walletAddress(1),
+              tx: txHash(3),
+              ts: "2026-12-16T00:02:00Z",
+              kind: "sell",
+              volume: "200",
+            }),
+            tradeWire({
+              wallet: walletAddress(3),
+              tx: txHash(4),
+              ts: "2026-12-16T00:03:00Z",
+              kind: "buy",
+              volume: "300",
+              anomalous: true,
+            }),
+          ],
+        });
+      }
+      throw new Error(`unexpected url ${url}`);
+    });
+
+    const progress: Array<{
+      poolsScanned: number;
+      poolsFailed: number;
+      tradesSeen: number;
+      uniqueWallets: number;
+    }> = [];
+    const report = await discoverTiers({
+      network: "eth",
+      maxPools: 2,
+      targets: [1, 3],
+      minIntervalMs: 0,
+      onProgress: (p) => progress.push(p),
+    });
+
+    expect(calls).toHaveLength(3);
+    expect(calls[0]).toContain("/networks/eth/pools?page=1");
+    expect(report.poolsScanned).toBe(2);
+    expect(report.poolsFailed).toBe(0);
+    expect(report.tradesSeen).toBe(3);
+    expect(report.uniqueWallets).toBe(2);
+    expect(report.failureReasons).toEqual([]);
+    expect(report.targets).toEqual([1, 3]);
+    expect(Number.isNaN(Date.parse(report.generatedAt))).toBe(false);
+    expect(report.tiers[0]?.addresses[0]).toMatchObject({
+      address: walletAddress(1),
+      tradeCount: 2,
+      buyCount: 1,
+      sellCount: 1,
+      totalVolumeUsd: 1200,
+      distinctPools: 2,
+      firstSeenAt: Date.parse("2026-12-16T00:00:00Z") / 1000,
+      lastSeenAt: Date.parse("2026-12-16T00:02:00Z") / 1000,
+    });
+    expect(report.tiers[1]).toMatchObject({ target: 3, reached: false, count: 2 });
+    expect(progress).toEqual([
+      { poolsScanned: 1, poolsFailed: 0, tradesSeen: 2, uniqueWallets: 2 },
+      { poolsScanned: 2, poolsFailed: 0, tradesSeen: 3, uniqueWallets: 2 },
+    ]);
+  });
+
+  test("records a per-pool failure and continues with the next pool", async () => {
+    const poolA = `0x${"1".repeat(40)}`;
+    const poolB = `0x${"2".repeat(40)}`;
+
+    mockFetch((url) => {
+      if (url.includes("/pools?page=1")) {
+        return jsonResponse({ data: [poolWire(poolA), poolWire(poolB)] });
+      }
+      if (url.endsWith(`/pools/${poolA}/trades`)) {
+        return new Response("first line\nsecond line", {
+          status: 404,
+          statusText: "Not Found",
+        });
+      }
+      if (url.endsWith(`/pools/${poolB}/trades`)) {
+        return jsonResponse({
+          data: [
+            tradeWire({
+              wallet: walletAddress(1),
+              tx: txHash(1),
+              ts: "2026-12-16T00:00:00Z",
+              kind: "buy",
+              volume: "42",
+            }),
+          ],
+        });
+      }
+      throw new Error(`unexpected url ${url}`);
+    });
+
+    const report = await discoverTiers({
+      network: "eth",
+      maxPools: 2,
+      minIntervalMs: 0,
+    });
+
+    expect(report.poolsScanned).toBe(1);
+    expect(report.poolsFailed).toBe(1);
+    expect(report.tradesSeen).toBe(1);
+    expect(report.uniqueWallets).toBe(1);
+    expect(report.failureReasons).toHaveLength(1);
+    expect(report.failureReasons[0]).toContain("first line");
+    expect(report.failureReasons[0]).not.toContain("second line");
+  });
+
+  test("stops paging when a later pool page fails and returns what was scanned", async () => {
+    const pools = Array.from({ length: 20 }, (_, i) =>
+      poolWire(`0x${(i + 1).toString(16).padStart(40, "0")}`),
+    );
+    const calls = mockFetch((url) => {
+      if (url.includes("/pools?page=1")) return jsonResponse({ data: pools });
+      if (url.includes("/pools?page=2")) {
+        return new Response("page failed", { status: 404, statusText: "Not Found" });
+      }
+      if (url.endsWith("/trades")) return jsonResponse({ data: [] });
+      throw new Error(`unexpected url ${url}`);
+    });
+
+    const report = await discoverTiers({
+      network: "eth",
+      maxPools: 21,
+      minIntervalMs: 0,
+    });
+
+    expect(calls).toHaveLength(22);
+    expect(calls.some((url) => url.includes("/pools?page=2"))).toBe(true);
+    expect(report.poolsScanned).toBe(20);
+    expect(report.poolsFailed).toBe(0);
+    expect(report.tradesSeen).toBe(0);
+    expect(report.uniqueWallets).toBe(0);
+    expect(report.failureReasons).toHaveLength(1);
+    expect(report.failureReasons[0]).toContain("page failed");
+    expect(report.tiers.every((tier) => !tier.reached && tier.count === 0)).toBe(true);
+  });
+});

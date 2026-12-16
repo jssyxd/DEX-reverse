@@ -1,0 +1,264 @@
+import { describe, expect, test } from "bun:test";
+import { Store } from "../src/store/store";
+import { parseAddress, parseTxHash } from "../src/domain/ids";
+import type { ChainHistory } from "../src/sources/chain-history";
+import type { FlowTick, Page, TxTick } from "../src/sources/ports";
+import type { Address, Network } from "../src/domain/types";
+import { fetchWalletWindow } from "../src/recon/history";
+
+const WALLET = parseAddress("0x5b43453fce04b92e190f391a83136bfbecedefd1", "eth");
+const NETWORK: Network = "eth";
+
+function txHash(seed: number) {
+  return parseTxHash(`0x${seed.toString(16).padStart(64, "0")}`, "eth");
+}
+
+function flow(seed: number, blockTimestamp: number, overrides: Partial<FlowTick> = {}): FlowTick {
+  return {
+    network: NETWORK,
+    wallet: WALLET,
+    txHash: txHash(seed),
+    blockNumber: seed * 10,
+    blockTimestamp,
+    token: null,
+    symbol: "ETH",
+    decimals: 18,
+    direction: "out",
+    amountBaseUnits: 1_000_000_000_000_000_000n,
+    usdValue: 2000,
+    ...overrides,
+  };
+}
+
+function tx(seed: number, blockTimestamp: number, overrides: Partial<TxTick> = {}): TxTick {
+  return {
+    network: NETWORK,
+    wallet: WALLET,
+    txHash: txHash(seed),
+    blockNumber: seed * 10,
+    blockTimestamp,
+    method: "swap",
+    nonce: seed,
+    gasUsed: 21000n,
+    gasLimit: 100000n,
+    gasPrice: 10n,
+    feeUsd: 0.5,
+    feeNative: 210000n,
+    ...overrides,
+  };
+}
+
+const EMPTY = { items: [], next: null };
+
+interface FakeHandlers {
+  flows?: (network: Network, wallet: Address, cursor: string | null) => Promise<Page<FlowTick>>;
+  txs?: (network: Network, wallet: Address, cursor: string | null) => Promise<Page<TxTick>>;
+}
+
+function fakeHistory(handlers: FakeHandlers = {}): ChainHistory {
+  return {
+    walletFlows: handlers.flows ?? (async () => EMPTY),
+    walletTransactions: handlers.txs ?? (async () => EMPTY),
+  } as unknown as ChainHistory;
+}
+
+describe("fetchWalletWindow", () => {
+  test("stops at the cutoff, marks reachedSince, and drops out-of-window items", async () => {
+    const store = Store.open(":memory:");
+    const history = fakeHistory({
+      flows: async (_network, _wallet, cursor) => {
+        if (cursor === null) {
+          return { items: [flow(1, 3000), flow(2, 2000)], next: "page2" };
+        }
+        if (cursor === "page2") {
+          return { items: [flow(3, 1000)], next: "page3" };
+        }
+        throw new Error("unexpected cursor");
+      },
+    });
+
+    const coverage = await fetchWalletWindow(store, history, NETWORK, WALLET, {
+      sinceSec: 1500,
+      untilSec: 4000,
+    });
+
+    expect(coverage.flowPages).toBe(2);
+    expect(coverage.flowsStored).toBe(2);
+    expect(coverage.legsStored).toBe(2);
+    expect(coverage.oldestTs).toBe(2000);
+    expect(coverage.newestTs).toBe(3000);
+    expect(coverage.reachedSince).toBe(true);
+    expect(coverage.truncated).toBe(false);
+    expect(coverage.errors).toEqual([]);
+    expect(store.listTrades(NETWORK, WALLET)).toHaveLength(2);
+    expect(store.listTrades(NETWORK, WALLET).some((trade) => trade.txHash === txHash(3))).toBe(false);
+    store.close();
+  });
+
+  test("stops at the page cap and marks truncated before reaching since", async () => {
+    const store = Store.open(":memory:");
+    const history = fakeHistory({
+      flows: async () => ({ items: [flow(1, 3000)], next: "page2" }),
+    });
+
+    const coverage = await fetchWalletWindow(store, history, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+      maxFlowPages: 1,
+    });
+
+    expect(coverage.flowPages).toBe(1);
+    expect(coverage.flowsStored).toBe(1);
+    expect(coverage.reachedSince).toBe(false);
+    expect(coverage.truncated).toBe(true);
+    store.close();
+  });
+
+  test("stores trades, legs and transaction fields with min/max timestamps", async () => {
+    const store = Store.open(":memory:");
+    const history = fakeHistory({
+      flows: async () => ({
+        items: [flow(1, 2000), flow(2, 3000)],
+        next: null,
+      }),
+      txs: async () => ({
+        items: [tx(1, 2000, { method: "exactInputSingle", nonce: 7 })],
+        next: null,
+      }),
+    });
+
+    const coverage = await fetchWalletWindow(store, history, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+    });
+
+    expect(coverage.flowPages).toBe(1);
+    expect(coverage.txPages).toBe(1);
+    expect(coverage.flowsStored).toBe(2);
+    expect(coverage.txsStored).toBe(1);
+    expect(coverage.legsStored).toBe(2);
+    expect(coverage.oldestTs).toBe(2000);
+    expect(coverage.newestTs).toBe(3000);
+    expect(coverage.reachedSince).toBe(true);
+    expect(coverage.truncated).toBe(false);
+
+    const trades = store.listTrades(NETWORK, WALLET);
+    expect(trades).toHaveLength(2);
+    const merged = trades.find((trade) => trade.txHash === txHash(1));
+    expect(merged?.method).toBe("exactInputSingle");
+    expect(merged?.nonce).toBe(7);
+    expect(merged?.gasUsed).toBe(21000n);
+    expect(merged?.source).toBe("blockscout");
+    expect(merged?.legs).toHaveLength(1);
+    expect(merged?.blockTimestamp).toBe(2000);
+    expect(store.listLegs(NETWORK, WALLET)).toHaveLength(2);
+    store.close();
+  });
+
+  test("persists cursors and resumes from the saved cursor on a second call", async () => {
+    const store = Store.open(":memory:");
+    const seenCursors: Array<string | null> = [];
+    const history = fakeHistory({
+      flows: async (_network, _wallet, cursor) => {
+        seenCursors.push(cursor);
+        if (cursor === null) {
+          return { items: [flow(1, 3000)], next: "page2" };
+        }
+        if (cursor === "page2") {
+          return { items: [flow(2, 2500)], next: null };
+        }
+        throw new Error(`unexpected cursor ${cursor}`);
+      },
+    });
+
+    const first = await fetchWalletWindow(store, history, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+      maxFlowPages: 1,
+    });
+    expect(first.flowPages).toBe(1);
+    expect(first.flowsStored).toBe(1);
+    expect(first.reachedSince).toBe(false);
+    expect(first.truncated).toBe(true);
+    expect(store.getCursor(`recon-flows:${NETWORK}:${WALLET}`)).toBe("page2");
+
+    const second = await fetchWalletWindow(store, history, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+      maxFlowPages: 1,
+    });
+    expect(seenCursors).toEqual([null, "page2"]);
+    expect(second.flowPages).toBe(1);
+    expect(second.flowsStored).toBe(1);
+    expect(second.reachedSince).toBe(true);
+    expect(second.truncated).toBe(false);
+    expect(store.getCursor(`recon-flows:${NETWORK}:${WALLET}`)).toBeNull();
+    expect(store.getCursor(`recon-txs:${NETWORK}:${WALLET}`)).toBeNull();
+    expect(store.listTrades(NETWORK, WALLET)).toHaveLength(2);
+    store.close();
+  });
+
+  test("retries a failing page and records the error without throwing", async () => {
+    const store = Store.open(":memory:");
+    let calls = 0;
+    const failing = fakeHistory({
+      flows: async () => {
+        calls += 1;
+        throw new Error("explorer down");
+      },
+    });
+
+    const coverage = await fetchWalletWindow(store, failing, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+    });
+
+    expect(calls).toBe(2);
+    expect(coverage.flowPages).toBe(0);
+    expect(coverage.flowsStored).toBe(0);
+    expect(coverage.errors).toEqual(["explorer down"]);
+    store.close();
+
+    // A single retry that succeeds leaves errors empty.
+    const store2 = Store.open(":memory:");
+    let attempts = 0;
+    const flaky = fakeHistory({
+      flows: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("temporary");
+        return { items: [flow(1, 3000)], next: null };
+      },
+    });
+    const recovered = await fetchWalletWindow(store2, flaky, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+    });
+    expect(attempts).toBe(2);
+    expect(recovered.errors).toEqual([]);
+    expect(recovered.flowsStored).toBe(1);
+    store2.close();
+  });
+
+  test("enforces the combined record cap and marks truncated", async () => {
+    const store = Store.open(":memory:");
+    const history = fakeHistory({
+      flows: async () => ({
+        items: [flow(1, 3000), flow(2, 2900)],
+        next: null,
+      }),
+    });
+
+    const coverage = await fetchWalletWindow(store, history, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+      maxRecords: 1,
+    });
+
+    expect(coverage.flowsStored).toBe(1);
+    expect(coverage.txsStored).toBe(0);
+    expect(coverage.reachedSince).toBe(false);
+    expect(coverage.truncated).toBe(true);
+    expect(store.listTrades(NETWORK, WALLET)).toHaveLength(1);
+    store.close();
+  });
+});
