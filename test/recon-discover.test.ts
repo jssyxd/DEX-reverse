@@ -3,9 +3,12 @@ import type { GeckoTradeDraft } from "../src/sources/adapters";
 import { aggregateWalletTrades, discoverTiers } from "../src/recon/discover";
 
 const originalFetch = globalThis.fetch;
+const originalInterval = process.env.RECON_GECKO_INTERVAL_MS;
 
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  if (originalInterval === undefined) delete process.env.RECON_GECKO_INTERVAL_MS;
+  else process.env.RECON_GECKO_INTERVAL_MS = originalInterval;
 });
 
 function walletAddress(n: number): string {
@@ -351,5 +354,74 @@ describe("discoverTiers", () => {
     expect(report.failureReasons).toHaveLength(1);
     expect(report.failureReasons[0]).toContain("page failed");
     expect(report.tiers.every((tier) => !tier.reached && tier.count === 0)).toBe(true);
+  });
+
+  test("skips a malformed trade without failing its pool", async () => {
+    const poolA = `0x${"1".repeat(40)}`;
+    mockFetch((url) => {
+      if (url.includes("/pools?page=1")) return jsonResponse({ data: [poolWire(poolA)] });
+      if (url.endsWith(`/pools/${poolA}/trades`)) {
+        return jsonResponse({
+          data: [
+            tradeWire({
+              wallet: "not-an-address",
+              tx: txHash(9),
+              ts: "2026-12-16T00:00:00Z",
+              kind: "buy",
+              volume: "999",
+            }),
+            tradeWire({
+              wallet: walletAddress(1),
+              tx: txHash(1),
+              ts: "2026-12-16T00:01:00Z",
+              kind: "sell",
+              volume: "42",
+            }),
+          ],
+        });
+      }
+      throw new Error(`unexpected url ${url}`);
+    });
+
+    const report = await discoverTiers({ network: "eth", maxPools: 1, minIntervalMs: 0 });
+
+    expect(report.poolsScanned).toBe(1);
+    expect(report.poolsFailed).toBe(0);
+    expect(report.tradesSeen).toBe(1);
+    expect(report.uniqueWallets).toBe(1);
+    expect(report.failureReasons).toEqual([]);
+    expect(report.tiers[0]?.addresses[0]).toMatchObject({
+      address: walletAddress(1),
+      totalVolumeUsd: 42,
+    });
+  });
+
+  test("accepts RECON_GECKO_INTERVAL_MS=0 without falling back to default pacing", async () => {
+    process.env.RECON_GECKO_INTERVAL_MS = "0";
+    const poolA = `0x${"1".repeat(40)}`;
+    mockFetch((url) => {
+      if (url.includes("/pools?page=1")) return jsonResponse({ data: [poolWire(poolA)] });
+      if (url.endsWith(`/pools/${poolA}/trades`)) {
+        return jsonResponse({
+          data: [
+            tradeWire({
+              wallet: walletAddress(1),
+              tx: txHash(1),
+              ts: "2026-12-16T00:00:00Z",
+              kind: "buy",
+              volume: "10",
+            }),
+          ],
+        });
+      }
+      throw new Error(`unexpected url ${url}`);
+    });
+
+    const startedAt = Date.now();
+    const report = await discoverTiers({ network: "eth", maxPools: 1 });
+
+    expect(Date.now() - startedAt).toBeLessThan(1000);
+    expect(report.poolsScanned).toBe(1);
+    expect(report.tradesSeen).toBe(1);
   });
 });

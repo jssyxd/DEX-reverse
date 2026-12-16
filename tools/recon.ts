@@ -205,6 +205,7 @@ function failureCoverage(
     txsStored: 0,
     legsStored: 0,
     oldestTs: null,
+    visibleTrades: 0,
     newestTs: null,
     reachedSince: false,
     truncated: false,

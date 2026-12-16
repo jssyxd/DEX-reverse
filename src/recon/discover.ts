@@ -152,9 +152,10 @@ export async function discoverTiers(options: DiscoverTierOptions): Promise<TierD
   const { network, maxPools, onProgress } = options;
   const targets = [...(options.targets ?? DEFAULT_TARGETS)].sort((a, b) => a - b);
   const poolPages = options.poolPages ?? Math.ceil(maxPools / POOLS_PER_PAGE);
+  const envInterval = Number(process.env.RECON_GECKO_INTERVAL_MS);
+  const parsedEnvInterval = Number.isFinite(envInterval) ? envInterval : undefined;
   const minIntervalMs =
-    options.minIntervalMs ??
-    (Number(process.env.RECON_GECKO_INTERVAL_MS) || GECKOTERMINAL_MIN_INTERVAL_MS);
+    options.minIntervalMs ?? parsedEnvInterval ?? GECKOTERMINAL_MIN_INTERVAL_MS;
 
   const drafts: GeckoTradeDraft[] = [];
   const failureReasons: string[] = [];
@@ -185,7 +186,12 @@ export async function discoverTiers(options: DiscoverTierOptions): Promise<TierD
         const tradeItems = Array.isArray(tradesBody.data) ? tradesBody.data : [];
         const poolDrafts: GeckoTradeDraft[] = [];
         for (const rawTrade of tradeItems) {
-          const draft = parseGeckoTrade(rawTrade, network, pool.pool);
+          let draft: GeckoTradeDraft | null;
+          try {
+            draft = parseGeckoTrade(rawTrade, network, pool.pool);
+          } catch {
+            continue;
+          }
           if (!draft) continue;
           poolDrafts.push(draft);
         }

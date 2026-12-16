@@ -36,6 +36,8 @@ export interface WalletCoverage {
   flowsStored: number;
   txsStored: number;
   legsStored: number;
+  /** In-window trades rendered by `Store.listTrades` (value-moving rows). */
+  visibleTrades: number;
   oldestTs: number | null;
   newestTs: number | null;
   /** True when both streams saw an item older than sinceSec or were exhausted. */
@@ -110,18 +112,12 @@ export async function fetchWalletWindow(
     }
     flowPages += 1;
 
-    let capInPage = false;
     for (const flow of page.items) {
       if (flow.blockTimestamp < sinceSec) {
         flowReached = true;
         continue;
       }
       if (flow.blockTimestamp > untilSec) continue;
-      if (flowsStored + txsStored >= maxRecords) {
-        flowCapHit = true;
-        capInPage = true;
-        break;
-      }
       store.upsertTrade({
         network,
         wallet,
@@ -146,13 +142,8 @@ export async function fetchWalletWindow(
       noteTs(flow.blockTimestamp);
     }
 
-    // A cap hit mid-page leaves the remaining items for the next resume:
-    // keep the previous cursor so they are fetched again (upserts dedupe).
-    if (!capInPage) {
-      flowCursor = page.next;
-      store.setCursor(flowScope, flowCursor);
-    }
-    if (capInPage) break;
+    flowCursor = page.next;
+    store.setCursor(flowScope, flowCursor);
     if (page.next === null || page.items.length === 0) flowReached = true;
     if (flowReached) break;
   }
@@ -179,18 +170,12 @@ export async function fetchWalletWindow(
     }
     txPages += 1;
 
-    let capInPage = false;
     for (const tx of page.items) {
       if (tx.blockTimestamp < sinceSec) {
         txReached = true;
         continue;
       }
       if (tx.blockTimestamp > untilSec) continue;
-      if (flowsStored + txsStored >= maxRecords) {
-        txCapHit = true;
-        capInPage = true;
-        break;
-      }
       store.upsertTrade({
         network,
         wallet,
@@ -210,11 +195,8 @@ export async function fetchWalletWindow(
       noteTs(tx.blockTimestamp);
     }
 
-    if (!capInPage) {
-      txCursor = page.next;
-      store.setCursor(txScope, txCursor);
-    }
-    if (capInPage) break;
+    txCursor = page.next;
+    store.setCursor(txScope, txCursor);
     if (page.next === null || page.items.length === 0) txReached = true;
     if (txReached) break;
   }
@@ -222,6 +204,11 @@ export async function fetchWalletWindow(
 
   const reachedSince = flowReached && txReached;
   const truncated = !reachedSince && (flowPageCap || txPageCap || flowCapHit || txCapHit);
+  const visibleTrades = store
+    .listTrades(network, wallet)
+    .filter(
+      (trade) => trade.blockTimestamp >= sinceSec && trade.blockTimestamp <= untilSec,
+    ).length;
 
   return {
     network,
@@ -233,6 +220,7 @@ export async function fetchWalletWindow(
     flowsStored,
     txsStored,
     legsStored,
+    visibleTrades,
     oldestTs,
     newestTs,
     reachedSince,

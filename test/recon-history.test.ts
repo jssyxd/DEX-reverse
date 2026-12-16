@@ -85,6 +85,7 @@ describe("fetchWalletWindow", () => {
     expect(coverage.flowPages).toBe(2);
     expect(coverage.flowsStored).toBe(2);
     expect(coverage.legsStored).toBe(2);
+    expect(coverage.visibleTrades).toBe(2);
     expect(coverage.oldestTs).toBe(2000);
     expect(coverage.newestTs).toBe(3000);
     expect(coverage.reachedSince).toBe(true);
@@ -137,6 +138,7 @@ describe("fetchWalletWindow", () => {
     expect(coverage.flowsStored).toBe(2);
     expect(coverage.txsStored).toBe(1);
     expect(coverage.legsStored).toBe(2);
+    expect(coverage.visibleTrades).toBe(2);
     expect(coverage.oldestTs).toBe(2000);
     expect(coverage.newestTs).toBe(3000);
     expect(coverage.reachedSince).toBe(true);
@@ -239,26 +241,70 @@ describe("fetchWalletWindow", () => {
     store2.close();
   });
 
-  test("enforces the combined record cap and marks truncated", async () => {
+  test("counts only value-moving trades in visibleTrades while txsStored keeps stored tx rows", async () => {
     const store = Store.open(":memory:");
     const history = fakeHistory({
-      flows: async () => ({
-        items: [flow(1, 3000), flow(2, 2900)],
-        next: null,
-      }),
+      flows: async () => ({ items: [flow(1, 2000)], next: null }),
+      txs: async () => ({ items: [tx(1, 2000), tx(2, 2100)], next: null }),
     });
 
     const coverage = await fetchWalletWindow(store, history, NETWORK, WALLET, {
       sinceSec: 1000,
       untilSec: 4000,
-      maxRecords: 1,
     });
 
     expect(coverage.flowsStored).toBe(1);
-    expect(coverage.txsStored).toBe(0);
-    expect(coverage.reachedSince).toBe(false);
-    expect(coverage.truncated).toBe(true);
+    expect(coverage.txsStored).toBe(2);
+    expect(coverage.visibleTrades).toBe(1);
     expect(store.listTrades(NETWORK, WALLET)).toHaveLength(1);
+    store.close();
+  });
+
+  test("caps between pages so resume advances without duplicate counting", async () => {
+    const store = Store.open(":memory:");
+    const scope = `recon-flows:${NETWORK}:${WALLET}`;
+    const seenCursors: Array<string | null> = [];
+    const history = fakeHistory({
+      flows: async (_network, _wallet, cursor) => {
+        seenCursors.push(cursor);
+        if (cursor === null) {
+          return { items: [flow(1, 3000), flow(2, 2900), flow(3, 2800)], next: "page2" };
+        }
+        if (cursor === "page2") {
+          return { items: [flow(4, 2700)], next: null };
+        }
+        throw new Error(`unexpected cursor ${cursor}`);
+      },
+    });
+
+    const first = await fetchWalletWindow(store, history, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+      maxRecords: 2,
+    });
+    expect(first.flowPages).toBe(1);
+    expect(first.flowsStored).toBe(3);
+    expect(first.legsStored).toBe(3);
+    expect(first.visibleTrades).toBe(3);
+    expect(first.reachedSince).toBe(false);
+    expect(first.truncated).toBe(true);
+    expect(store.getCursor(scope)).toBe("page2");
+    expect(store.listTrades(NETWORK, WALLET)).toHaveLength(3);
+
+    const second = await fetchWalletWindow(store, history, NETWORK, WALLET, {
+      sinceSec: 1000,
+      untilSec: 4000,
+      maxRecords: 2,
+    });
+    expect(seenCursors).toEqual([null, "page2"]);
+    expect(second.flowPages).toBe(1);
+    expect(second.flowsStored).toBe(1);
+    expect(second.legsStored).toBe(1);
+    expect(second.visibleTrades).toBe(4);
+    expect(second.reachedSince).toBe(true);
+    expect(second.truncated).toBe(false);
+    expect(store.getCursor(scope)).toBeNull();
+    expect(store.listTrades(NETWORK, WALLET)).toHaveLength(4);
     store.close();
   });
 });
