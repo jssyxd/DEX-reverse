@@ -261,7 +261,13 @@ export async function fetchJsonApiSource(
     const headers = buildHeaders(spec, env, method);
     const payload = await fetchJsonPayload(spec, url, method, body, headers, timeoutMs, fetchFn);
     const result = parseJsonApiPayload(payload, spec);
-    if (cache !== undefined && !hasShapeError(result)) cache.write("json", cacheInput, payload);
+    if (cache !== undefined && !hasShapeError(result)) {
+      try {
+        cache.write("json", cacheInput, payload);
+      } catch {
+        // Cache writes are best-effort; a cache failure must not drop results.
+      }
+    }
     return result;
   }
 
@@ -288,7 +294,13 @@ export async function fetchJsonApiSource(
       payload = await fetchJsonPayload(spec, requestUrl, method, body, headers, timeoutMs, fetchFn);
       if (cache !== undefined) {
         const shapeCheck = parseJsonApiPayload(payload, spec);
-        if (!hasShapeError(shapeCheck)) cache.write("json", cacheInput, payload);
+        if (!hasShapeError(shapeCheck)) {
+          try {
+            cache.write("json", cacheInput, payload);
+          } catch {
+            // Cache writes are best-effort; a cache failure must not drop results.
+          }
+        }
       }
     }
 

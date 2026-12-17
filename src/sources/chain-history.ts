@@ -19,6 +19,7 @@ import type {
 import { Blockscout } from "./blockscout";
 import { RpcWalletFlows } from "./rpc";
 import { SolanaHistory } from "./solana";
+import type { SolanaTokenMetadataMap } from "./solana-token-metadata";
 import { EtherscanMcp } from "./etherscan-mcp";
 import { EtherscanV2 } from "./etherscan-v2";
 import { Routescan, ROUTESCAN_CHAIN_IDS } from "./routescan";
@@ -48,6 +49,8 @@ export interface ChainHistoryOptions {
   solana?: WalletFlowSource & WalletTxSource;
   /** History window cutoff carried into the Solana adapter. */
   sinceSec?: number;
+  /** Solana token metadata forwarded into the Solana adapter. */
+  solanaTokenMetadata?: SolanaTokenMetadataMap;
 }
 
 type Stream = "flows" | "txs";
@@ -136,13 +139,18 @@ export class ChainHistory implements WalletFlowSource, WalletTxSource {
       options.etherscanV2 ??
       (etherscanKey ? new EtherscanV2({ apiKey: etherscanKey }) : null);
     const etherscanMcp = options.etherscanMcp ?? new EtherscanMcp();
+    // Operators can skip the keyless MCP proxy (e.g. to use Blockscout or
+    // Routescan on chains where those have a keyless source).
+    const mcpDisabled = process.env.RECON_ETHERSCAN_MCP_DISABLED === "1";
     this.etherscanCandidates = options.etherscan
       ? [{ label: "etherscan", source: options.etherscan }]
       : [
           ...(etherscanV2
             ? [{ label: "etherscan-v2" as const, source: etherscanV2 }]
             : []),
-          { label: "etherscan-mcp" as const, source: etherscanMcp },
+          ...(mcpDisabled && !options.etherscanMcp
+            ? []
+            : [{ label: "etherscan-mcp" as const, source: etherscanMcp }]),
         ];
     this.routescan = options.routescan ?? new Routescan();
     this.rpc =
@@ -153,7 +161,12 @@ export class ChainHistory implements WalletFlowSource, WalletTxSource {
     this.solana =
       options.solana ??
       new SolanaHistory(
-        options.sinceSec !== undefined ? { sinceSec: options.sinceSec } : {},
+        {
+          ...(options.sinceSec !== undefined ? { sinceSec: options.sinceSec } : {}),
+          ...(options.solanaTokenMetadata
+            ? { tokenMetadata: options.solanaTokenMetadata }
+            : {}),
+        },
       );
   }
 

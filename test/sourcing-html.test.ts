@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -399,6 +399,20 @@ describe("HTML table metric extraction", () => {
       parseHtmlAddresses(html, makeSpec({ table: { rank: 0 } })),
     ).toThrow(/table.address is required/);
   });
+
+  test("returns empty candidates without a table-header error for a header-only table", () => {
+    const html = `<table><tr><th>Rank</th><th>Wallet</th><th>PnL</th></tr></table>`;
+    const result = parseHtmlAddresses(
+      html,
+      makeSpec({
+        network: "eth",
+        addressKind: "evm",
+        table: { rank: "Rank", address: "Wallet", pnlUsd: "PnL" },
+      }),
+    );
+    expect(result.candidates).toEqual([]);
+    expect(result.errors).toEqual([]);
+  });
 });
 
 describe("HTML response cache", () => {
@@ -436,5 +450,52 @@ describe("HTML response cache", () => {
     });
     expect(secondFetchCalled).toBe(false);
     expect(second.candidates[0]!.address).toBe(SOL_A);
+  });
+
+  test("caches a header-only table result and serves it offline", async () => {
+    const dir = makeTempDir();
+    const html = `<table><tr><th>Wallet</th></tr></table>`;
+    const { fetch, calls } = mockFetch(
+      () => new Response(html, { status: 200, headers: { "content-type": "text/html" } }),
+    );
+    const spec = makeSpec({
+      network: "eth",
+      addressKind: "evm",
+      table: { address: "Wallet" },
+    });
+    const first = await fetchHtmlSource(spec, { fetch, env: {}, cache: { dir } });
+    expect(first.candidates).toEqual([]);
+    expect(first.errors).toEqual([]);
+    expect(calls).toHaveLength(1);
+
+    let secondFetchCalled = false;
+    const offlineFetch = (async () => {
+      secondFetchCalled = true;
+      throw new Error("network disabled");
+    }) as unknown as typeof fetch;
+    const second = await fetchHtmlSource(spec, {
+      fetch: offlineFetch,
+      env: {},
+      cache: { dir },
+    });
+    expect(secondFetchCalled).toBe(false);
+    expect(second.candidates).toEqual([]);
+    expect(second.errors).toEqual([]);
+  });
+
+  test("keeps fetched candidates when the cache cannot be written", async () => {
+    const dir = makeTempDir();
+    const cachePath = join(dir, "cache-file");
+    writeFileSync(cachePath, "not a directory", "utf8");
+    const html = `<html><body><a href="/account/${SOL_A}">wallet</a></body></html>`;
+    const { fetch } = mockFetch(
+      () => new Response(html, { status: 200, headers: { "content-type": "text/html" } }),
+    );
+    const result = await fetchHtmlSource(
+      makeSpec({ network: "solana", addressKind: "solana" }),
+      { fetch, env: {}, cache: { dir: cachePath } },
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.candidates.map((candidate) => candidate.address)).toEqual([SOL_A]);
   });
 });

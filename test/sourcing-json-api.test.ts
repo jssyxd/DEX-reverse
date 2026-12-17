@@ -448,6 +448,38 @@ describe("JSON API response cache", () => {
     expect(second.candidates[0]!.pnlUsd).toBe(10);
   });
 
+  test("keeps fetched candidates when the cache cannot be written", async () => {
+    const dir = makeTempDir();
+    const cachePath = join(dir, "cache-file");
+    writeFileSync(cachePath, "not a directory", "utf8");
+    const payload = { rows: [{ address: EVM_A, network: "eth", pnlUsd: 10 }] };
+    const { fetch, calls } = mockFetch(
+      () =>
+        new Response(JSON.stringify(payload), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+
+    const single = await fetchJsonApiSource(makeSpec({ jsonPath: "rows" }), {
+      fetch,
+      env: {},
+      cache: { dir: cachePath },
+    });
+    expect(single.errors).toEqual([]);
+    expect(single.candidates).toHaveLength(1);
+    expect(single.candidates[0]).toMatchObject({ address: EVM_A, pnlUsd: 10 });
+
+    const paged = await fetchJsonApiSource(
+      makeSpec({ jsonPath: "rows", pagination: { pageParam: "page", start: 0, maxPages: 1 } }),
+      { fetch, env: {}, cache: { dir: cachePath } },
+    );
+    expect(paged.errors).toEqual([]);
+    expect(paged.candidates).toHaveLength(1);
+    expect(paged.candidates[0]).toMatchObject({ address: EVM_A, pnlUsd: 10 });
+    expect(calls).toHaveLength(2);
+  });
+
   test("does not cache failed, invalid, or shape-invalid responses", async () => {
     const dir = makeTempDir();
     const cache = { dir };

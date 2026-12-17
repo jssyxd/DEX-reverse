@@ -345,7 +345,11 @@ describe("ledger conservative USD rules", () => {
     ]);
 
     expect(report.unmatchedOutflows).toHaveLength(1);
-    expect(report.unmatchedOutflows[0]).toMatchObject({ quantity: 1, token: TOKEN_A });
+    expect(report.unmatchedOutflows[0]).toMatchObject({
+      quantity: 1,
+      token: TOKEN_A,
+      usdValue: 10,
+    });
     expect(report.positions).toHaveLength(1);
     expect(report.positions[0]).toMatchObject({
       status: "closed",
@@ -355,6 +359,25 @@ describe("ledger conservative USD rules", () => {
       pnlUsd: 0,
     });
     expect(report.lots).toHaveLength(0);
+  });
+
+  test("rejects mixed wallet/network scopes instead of cross-matching inventory", () => {
+    const walletA = makeTrade(
+      100,
+      [{ direction: "in", token: TOKEN_A, amount: "2", usdValue: 20 }],
+      { wallet: WALLET },
+    );
+    const walletB = makeTrade(
+      200,
+      [{ direction: "out", token: TOKEN_A, amount: "2", usdValue: 40 }],
+      { wallet: WALLET2 },
+    );
+    expect(() => buildLedger([walletA, walletB])).toThrow(/one \(network, wallet\) scope/);
+    expect(() => buildLedger([walletA], { wallet: WALLET2 })).toThrow(/wallet option/);
+    const baseTrade: TradeRecord = { ...walletA, txHash: nextHash(), network: "base" };
+    expect(() => buildLedger([walletA, baseTrade])).toThrow(/one \(network, wallet\) scope/);
+    expect(() => buildLedger([walletA], { network: "base" })).toThrow(/network option/);
+    expect(buildLedger([]).tradeCount).toBe(0);
   });
 });
 
@@ -439,14 +462,9 @@ describe("ledger wrap/unwrap, invalid legs, sessions, period balances", () => {
         [{ direction: "in", token: TOKEN_B, amount: "1", usdValue: null }],
         { block: 501, volumeUsd: null, wallet: WALLET },
       ),
-      makeTrade(
-        530,
-        [{ direction: "in", token: TOKEN_A, amount: "1", usdValue: 10 }],
-        { block: 500, volumeUsd: 10, wallet: WALLET2 },
-      ),
     ]);
 
-    expect(report.sessionSummaries).toHaveLength(3);
+    expect(report.sessionSummaries).toHaveLength(2);
     const first = report.sessionSummaries.find(
       (session) => session.wallet === WALLET && session.blockNumber === 500,
     )!;
@@ -466,10 +484,19 @@ describe("ledger wrap/unwrap, invalid legs, sessions, period balances", () => {
       (session) => session.wallet === WALLET && session.blockNumber === 501,
     )!;
     expect(second.volumeUsd).toBeNull();
-    const otherWallet = report.sessionSummaries.find(
-      (session) => session.wallet === WALLET2 && session.blockNumber === 500,
-    )!;
-    expect(otherWallet.txCount).toBe(1);
+    const otherReport = buildLedger([
+      makeTrade(
+        530,
+        [{ direction: "in", token: TOKEN_A, amount: "1", usdValue: 10 }],
+        { block: 500, volumeUsd: 10, wallet: WALLET2 },
+      ),
+    ]);
+    expect(otherReport.sessionSummaries).toHaveLength(1);
+    expect(otherReport.sessionSummaries[0]).toMatchObject({
+      wallet: WALLET2,
+      blockNumber: 500,
+      txCount: 1,
+    });
   });
 
   test("period balances replay as-of timestamp with mark value only when USD is known", () => {
@@ -553,7 +580,13 @@ describe("ledger determinism, identity, and summary", () => {
       makeTrade(200, [{ direction: "out", token: TOKEN_A, amount: "10", usdValue: 130 }]),
     ], { wallet: WALLET });
     const incomplete = buildLedger(
-      [makeTrade(100, [{ direction: "out", token: TOKEN_B, amount: "1", usdValue: 10 }])],
+      [
+        makeTrade(
+          100,
+          [{ direction: "out", token: TOKEN_B, amount: "1", usdValue: 10 }],
+          { wallet: WALLET2 },
+        ),
+      ],
       { wallet: WALLET2 },
     );
 

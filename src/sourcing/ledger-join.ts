@@ -38,18 +38,17 @@ export interface LedgerParseResult {
 export function parseLedgerReports(content: string): LedgerParseResult {
   const trimmed = content.trim();
   if (trimmed === "") return { reports: [], skipped: 0 };
-  let rawItems: unknown[];
-  const lines = trimmed.split(/\r?\n/).filter((line) => line.trim() !== "");
-  if (lines.length === 1) {
-    try {
-      const parsed: unknown = JSON.parse(lines[0]!);
-      rawItems = Array.isArray(parsed) ? parsed : [parsed];
-    } catch (error) {
-      throw new LedgerJoinError(
-        `invalid ledger JSON: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  } else {
+  let rawItems: unknown[] = [];
+  let parsedWhole = false;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    rawItems = Array.isArray(parsed) ? parsed : [parsed];
+    parsedWhole = true;
+  } catch {
+    parsedWhole = false;
+  }
+  if (!parsedWhole) {
+    const lines = trimmed.split(/\r?\n/).filter((line) => line.trim() !== "");
     rawItems = [];
     for (let index = 0; index < lines.length; index++) {
       try {

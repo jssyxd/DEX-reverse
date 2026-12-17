@@ -36,6 +36,11 @@ const LONG2 = "0x2222222222222222222222222222222222222222" as TokenAddress;
 const FAKE_ETH = "0x3333333333333333333333333333333333333333" as TokenAddress;
 const FAKE_USDC = "0x4444444444444444444444444444444444444444" as TokenAddress;
 const WBTC_ETH = "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599" as TokenAddress;
+const POLYGON_USDC = "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359" as TokenAddress;
+const WPOL = "0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270" as TokenAddress;
+const BRIDGED_ETH_POLYGON = "0x7ceb23fd6bc0add59e62ac25578270cff1b9f619" as TokenAddress;
+const AVAX_BTC = "0x152b9d0fdc40c096657f570a51e494bd4b943e50" as TokenAddress;
+const AVAX_ETH = "0x49d5c2bdffac6ce2bfdb6640f4f80f226bc10bab" as TokenAddress;
 const WBNB_BSC = "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c" as TokenAddress;
 const WSOL_MINT = "So11111111111111111111111111111111111111112" as TokenAddress;
 const USDC_SOL = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" as TokenAddress;
@@ -430,7 +435,7 @@ describe("USD pricing", () => {
     expect(longLeg.usdValue).toBeNull();
     expect(longLeg.usdSource).toBeNull();
     expect(r1.volumeUsd).toBe(1000);
-    expect(r1.side).toBe("sell");
+    expect(r1.side).toBe("buy");
 
     const r2 = byHash.get(tx2)!;
     expect(r2.legs[0]?.usdValue).toBe(99);
@@ -1384,8 +1389,8 @@ describe("side precedence and ambiguity", () => {
     seedLeg(store, {
       txHash: hash,
       direction: "out",
-      token: WETH,
-      symbol: "WETH",
+      token: DAI,
+      symbol: "DAI",
       amountBaseUnits: 10n ** 18n,
     });
     seedLeg(store, {
@@ -1449,7 +1454,7 @@ describe("deriveTradeSemantics", () => {
     ]);
     expect(sell).toEqual({ action: "swap", side: "sell", flags: [] });
 
-    const quoteBothSides = deriveTradeSemantics("eth", [
+    const stableAcrossWrapped = deriveTradeSemantics("eth", [
       leg({
         direction: "in",
         token: USDC,
@@ -1459,7 +1464,7 @@ describe("deriveTradeSemantics", () => {
       }),
       leg({ direction: "out", token: WETH, symbol: "WETH", amountBaseUnits: 10n ** 18n }),
     ]);
-    expect(quoteBothSides.side).toBeNull();
+    expect(stableAcrossWrapped).toEqual({ action: "swap", side: "sell", flags: [] });
 
     const longBothSides = deriveTradeSemantics("eth", [
       leg({ direction: "in", amountBaseUnits: 100n }),
@@ -1477,6 +1482,134 @@ describe("deriveTradeSemantics", () => {
       }),
     ]);
     expect(wrap).toEqual({ action: "wrap_unwrap", side: null, flags: [] });
+  });
+
+  test("quote tiers resolve quote-quote swaps", () => {
+    const stableOutWrappedIn = deriveTradeSemantics("polygon_pos", [
+      leg({
+        direction: "out",
+        token: POLYGON_USDC,
+        symbol: "USDC",
+        decimals: 6,
+        amountBaseUnits: 1_000_000n,
+      }),
+      leg({ direction: "in", token: WPOL, symbol: "WPOL", amountBaseUnits: 10n ** 18n }),
+    ]);
+    expect(stableOutWrappedIn).toEqual({ action: "swap", side: "buy", flags: [] });
+
+    const wrappedOutStableIn = deriveTradeSemantics("polygon_pos", [
+      leg({ direction: "out", token: WPOL, symbol: "WPOL", amountBaseUnits: 10n ** 18n }),
+      leg({
+        direction: "in",
+        token: POLYGON_USDC,
+        symbol: "USDC",
+        decimals: 6,
+        amountBaseUnits: 1_000_000n,
+      }),
+    ]);
+    expect(wrappedOutStableIn).toEqual({ action: "swap", side: "sell", flags: [] });
+
+    const wethOutWbtcIn = deriveTradeSemantics("eth", [
+      leg({ direction: "out", token: WETH, symbol: "WETH", amountBaseUnits: 10n ** 18n }),
+      leg({
+        direction: "in",
+        token: WBTC_ETH,
+        symbol: "WBTC",
+        decimals: 8,
+        amountBaseUnits: 100_000_000n,
+      }),
+    ]);
+    expect(wethOutWbtcIn).toEqual({ action: "swap", side: "buy", flags: [] });
+
+    const wbtcOutWethIn = deriveTradeSemantics("eth", [
+      leg({
+        direction: "out",
+        token: WBTC_ETH,
+        symbol: "WBTC",
+        decimals: 8,
+        amountBaseUnits: 100_000_000n,
+      }),
+      leg({ direction: "in", token: WETH, symbol: "WETH", amountBaseUnits: 10n ** 18n }),
+    ]);
+    expect(wbtcOutWethIn).toEqual({ action: "swap", side: "sell", flags: [] });
+
+    const wpolyOutBridgedEthIn = deriveTradeSemantics("polygon_pos", [
+      leg({ direction: "out", token: WPOL, symbol: "WPOL", amountBaseUnits: 10n ** 18n }),
+      leg({
+        direction: "in",
+        token: BRIDGED_ETH_POLYGON,
+        symbol: "WETH",
+        amountBaseUnits: 10n ** 18n,
+      }),
+    ]);
+    expect(wpolyOutBridgedEthIn).toEqual({ action: "swap", side: "buy", flags: [] });
+
+    const bridgedEthOutWpolyIn = deriveTradeSemantics("polygon_pos", [
+      leg({
+        direction: "out",
+        token: BRIDGED_ETH_POLYGON,
+        symbol: "WETH",
+        amountBaseUnits: 10n ** 18n,
+      }),
+      leg({ direction: "in", token: WPOL, symbol: "WPOL", amountBaseUnits: 10n ** 18n }),
+    ]);
+    expect(bridgedEthOutWpolyIn).toEqual({ action: "swap", side: "sell", flags: [] });
+  });
+
+  test("equal quote tiers, non-quote legs, zero decimals, and wraps stay null", () => {
+    const stableTie = deriveTradeSemantics("eth", [
+      leg({
+        direction: "in",
+        token: USDC,
+        symbol: "USDC",
+        decimals: 6,
+        amountBaseUnits: 1_000_000n,
+      }),
+      leg({ direction: "out", token: DAI, symbol: "DAI", amountBaseUnits: 10n ** 18n }),
+    ]);
+    expect(stableTie).toEqual({ action: "swap", side: null, flags: [] });
+
+    const majorTie = deriveTradeSemantics("avax", [
+      leg({ direction: "in", token: AVAX_ETH, symbol: "ETH", amountBaseUnits: 10n ** 18n }),
+      leg({ direction: "out", token: AVAX_BTC, symbol: "BTC", decimals: 8, amountBaseUnits: 100_000_000n }),
+    ]);
+    expect(majorTie).toEqual({ action: "swap", side: null, flags: [] });
+
+    const tokenToken = deriveTradeSemantics("eth", [
+      leg({ direction: "out", amountBaseUnits: 10n ** 18n }),
+      leg({ direction: "in", token: LONG2, symbol: "LONG2", amountBaseUnits: 10n ** 18n }),
+    ]);
+    expect(tokenToken).toEqual({ action: "swap", side: null, flags: [] });
+
+    const zeroDecimals = deriveTradeSemantics("polygon_pos", [
+      leg({
+        direction: "out",
+        token: POLYGON_USDC,
+        symbol: "USDC",
+        decimals: 6,
+        amountBaseUnits: 1_000_000n,
+      }),
+      leg({
+        direction: "in",
+        token: WPOL,
+        symbol: "WPOL",
+        decimals: 0,
+        amountBaseUnits: 10n ** 18n,
+      }),
+    ]);
+    expect(zeroDecimals).toEqual({ action: "swap", side: null, flags: [] });
+
+    const ethWrap = deriveTradeSemantics("eth", [
+      leg({ direction: "out", token: WETH, symbol: "WETH", amountBaseUnits: 10n ** 18n }),
+      leg({ direction: "in", token: null, symbol: "ETH", amountBaseUnits: 10n ** 18n }),
+    ]);
+    expect(ethWrap).toEqual({ action: "wrap_unwrap", side: null, flags: [] });
+
+    const polyWrap = deriveTradeSemantics("polygon_pos", [
+      leg({ direction: "out", token: WPOL, symbol: "WPOL", amountBaseUnits: 10n ** 18n }),
+      leg({ direction: "in", token: null, symbol: "POL", amountBaseUnits: 10n ** 18n }),
+    ]);
+    expect(polyWrap).toEqual({ action: "wrap_unwrap", side: null, flags: [] });
   });
 
   test("dust, passive_inbound, and spam_airdrop flags", () => {

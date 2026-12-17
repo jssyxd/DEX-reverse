@@ -171,8 +171,9 @@ export function renderReportMarkdown(artifacts: OutputArtifacts): string {
   } else {
     for (const error of summary.rowErrors) {
       const field = error.field === undefined ? "" : ` [${error.field}]`;
+      const page = error.page === undefined ? "" : `page ${String(error.page)} `;
       lines.push(
-        `- \`${escapeCell(error.sourceId)}\` row ${String(error.row)}${field}: ${escapeCell(error.message)}`,
+        `- \`${escapeCell(error.sourceId)}\` ${page}row ${String(error.row)}${field}: ${escapeCell(error.message)}`,
       );
     }
   }

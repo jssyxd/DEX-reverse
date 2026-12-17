@@ -455,3 +455,68 @@ describe("Solana program metadata", () => {
     expect(symbols.get("native")).toBe("SOL");
   });
 });
+
+describe("Solana token metadata symbols", () => {
+  const wallet = parseAddress("A7dJAM7v54Vj4C78oAsmvvfQTz6BRsxtgZRqKpQYe5v9", "solana");
+  const WSOL = "So11111111111111111111111111111111111111112";
+  const UNKNOWN_MINT = "6exBe7DWtZrpJvwELS6tHFkp42LXY5qisxVeCZBipump";
+  const sig = "2EMAPHUAv367itdcp4yHHj8Ms1Dt4oFU6MwC6Y3oVoqqHBaZpvrYdj55us2YYZhh8unvfQnVDGCR5aAKPAfVgug8";
+
+  test("tokenMetadata resolves unknown mints and never overrides a built-in symbol", async () => {
+    const history = new SolanaHistory({
+      tokenMetadata: {
+        [WSOL]: {
+          mint: WSOL,
+          symbol: "WRAPPED",
+          name: "Wrapped SOL",
+          decimals: 9,
+          isVerified: true,
+          liquidityUsd: 1_000_000,
+          firstPoolId: "pool-wsol",
+          tags: [],
+        },
+        [UNKNOWN_MINT]: {
+          mint: UNKNOWN_MINT,
+          symbol: "PUMPTOK",
+          name: "Pump Token",
+          decimals: 6,
+          isVerified: false,
+          liquidityUsd: null,
+          firstPoolId: null,
+          tags: [],
+        },
+      },
+      call: async (method) => {
+        if (method === "getSignaturesForAddress") {
+          return { result: [{ signature: sig, slot: 1, blockTime: 100, err: null }] };
+        }
+        return {
+          result: {
+            slot: 1,
+            blockTime: 100,
+            transaction: { message: { accountKeys: [{ pubkey: wallet, signer: true }] } },
+            meta: {
+              preTokenBalances: [],
+              postTokenBalances: [
+                { mint: WSOL, owner: wallet, uiTokenAmount: { amount: "5", decimals: 9 } },
+                {
+                  mint: UNKNOWN_MINT,
+                  owner: wallet,
+                  uiTokenAmount: { amount: "7", decimals: 6 },
+                },
+              ],
+              preBalances: [],
+              postBalances: [],
+              fee: "5000",
+            },
+          },
+        };
+      },
+    });
+
+    const page = await history.walletFlows("solana", wallet, null);
+    const symbols = new Map(page.items.map((tick) => [tick.token ?? "native", tick.symbol]));
+    expect(symbols.get(WSOL)).toBe("WSOL");
+    expect(symbols.get(UNKNOWN_MINT)).toBe("PUMPTOK");
+  });
+});

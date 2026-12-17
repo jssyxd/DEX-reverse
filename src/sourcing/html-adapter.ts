@@ -345,13 +345,13 @@ function parseHtmlTable(
     const rows = parseTableRows(tableBody);
     if (rows.length === 0) continue;
     const header = usesHeaderNames ? rows[0]!.cells : undefined;
+    const columns = resolveTableColumns(table, header);
+    if (columns.address === undefined) continue;
+    matchedTable = true;
     const dataRows = usesHeaderNames
       ? rows.slice(1)
       : rows.filter((row) => !row.allHeaderCells);
     if (dataRows.length === 0) continue;
-    const columns = resolveTableColumns(table, header);
-    if (columns.address === undefined) continue;
-    matchedTable = true;
 
     for (const row of dataRows) {
       rowNumber += 1;
@@ -565,7 +565,11 @@ export async function fetchHtmlSource(
       html.trim() !== "" &&
       !result.errors.some((error) => error.row === 0)
     ) {
-      cache.write("html", cacheInput, html);
+      try {
+        cache.write("html", cacheInput, html);
+      } catch {
+        // Cache writes are best-effort; a cache failure must not drop results.
+      }
     }
     return result;
   } finally {

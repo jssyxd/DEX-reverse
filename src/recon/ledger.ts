@@ -402,6 +402,14 @@ function sortTrades(trades: TradeRecord[]): TradeRecord[] {
   );
 }
 
+function walletScopeKey(network: Network, wallet: string): string {
+  return network === "solana" ? wallet : wallet.toLowerCase();
+}
+
+function tradeScopeKey(network: Network, wallet: string): string {
+  return `${network}|${walletScopeKey(network, wallet)}`;
+}
+
 function tokenMeta(
   network: Network,
   leg: Pick<LegRow, "token" | "symbol">,
@@ -842,7 +850,12 @@ function consumeInventory(
 
   if (remaining > 0n) {
     const unmatchedHuman = humanNumber(remaining, item.decimals);
-    const rawUsd = finiteUsd(item.leg.usdValue);
+    const unmatchedProceeds =
+      proceedsUsd === null
+        ? null
+        : totalUnitsHuman > 0
+          ? proceedsUsd * (unmatchedHuman / totalUnitsHuman)
+          : null;
     state.unmatchedOutflows.push({
       token: item.token.key,
       tokenAddress: item.token.address,
@@ -854,7 +867,7 @@ function consumeInventory(
       quantity: unmatchedHuman,
       quantityBaseUnits: remaining.toString(),
       decimals: item.decimals,
-      usdValue: rawUsd,
+      usdValue: unmatchedProceeds,
       reason: "no_acquired_inventory",
     });
     const pnlStats = pnlTokenState(state, item.token, item.decimals);
@@ -1375,6 +1388,33 @@ export function buildLedger(
   options: BuildLedgerOptions = {},
 ): LedgerReport {
   const sorted = sortTrades(trades);
+  if (sorted.length > 0) {
+    const first = sorted[0]!;
+    const firstWallet = String(first.wallet);
+    const firstScope = tradeScopeKey(first.network, firstWallet);
+    for (const trade of sorted) {
+      const tradeWallet = String(trade.wallet);
+      if (tradeScopeKey(trade.network, tradeWallet) !== firstScope) {
+        throw new Error(
+          `buildLedger requires one (network, wallet) scope; got ${first.network}:${firstWallet} and ${trade.network}:${tradeWallet}`,
+        );
+      }
+      if (options.network !== undefined && trade.network !== options.network) {
+        throw new Error(
+          `buildLedger network option "${options.network}" does not match trade network "${trade.network}"`,
+        );
+      }
+      if (
+        options.wallet !== undefined &&
+        walletScopeKey(trade.network, options.wallet) !==
+          walletScopeKey(trade.network, tradeWallet)
+      ) {
+        throw new Error(
+          `buildLedger wallet option "${options.wallet}" does not match trade wallet "${tradeWallet}"`,
+        );
+      }
+    }
+  }
   const network =
     options.network ?? sorted[0]?.network ?? null;
   const wallet =

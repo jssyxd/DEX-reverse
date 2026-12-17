@@ -12,6 +12,7 @@ import { parseTxHash, parseTokenAddress } from "../domain/ids";
 import type { Address, Network, TokenAddress, TxHash } from "../domain/types";
 import type { FlowTick, Page, TxTick, WalletFlowSource, WalletTxSource } from "./ports";
 import { SOLANA_RPC_URL, SOLANA_RPC_URLS } from "../chains";
+import type { SolanaTokenMetadataMap } from "./solana-token-metadata";
 
 /** How many signatures to ask for per page. */
 export const SOLANA_PAGE_SIZE = 1000;
@@ -56,6 +57,8 @@ export interface SolanaHistoryOptions {
   concurrency?: number;
   /** Drop signatures older than this unix time; the walk stops at the cutoff. */
   sinceSec?: number;
+  /** Token metadata used for symbol resolution beyond the built-in mints. */
+  tokenMetadata?: SolanaTokenMetadataMap;
 }
 
 /** A signature list entry, the walk unit of `getSignaturesForAddress`. */
@@ -136,10 +139,11 @@ export function defaultRpcCall(rpcUrl: string | string[]) {
         if (
           body.error &&
           (body.error.code === 429 ||
-            /rate|limit|too many|overload/i.test(body.error.message ?? ""))
+            body.error.code === -32020 ||
+            /rate|limit|too many|overload|not found/i.test(body.error.message ?? ""))
         ) {
           throw new Error(
-            `Solana RPC rate limited from ${new URL(url).host}: ${body.error.message ?? body.error.code}`,
+            `Solana RPC error from ${new URL(url).host}: ${body.error.code ?? "?"} ${body.error.message ?? ""}`,
           );
         }
         preferred = index;
@@ -392,7 +396,12 @@ export function parseTransactionBalances(
 }
 
 /** The movements of one mint across a transaction. */
-function mintMovements(balances: ParsedTransaction, network: Network, wallet: Address): FlowTick[] {
+function mintMovements(
+  balances: ParsedTransaction,
+  network: Network,
+  wallet: Address,
+  tokenMetadata: SolanaTokenMetadataMap | undefined,
+): FlowTick[] {
   const byMint = new Map<string, { pre: bigint; post: bigint; decimals: number }>();
   for (const balance of balances.pre) {
     const current = byMint.get(balance.mint) ?? { pre: 0n, post: 0n, decimals: balance.decimals };
@@ -418,7 +427,7 @@ function mintMovements(balances: ParsedTransaction, network: Network, wallet: Ad
       blockNumber: balances.slot,
       blockTimestamp: balances.blockTime,
       token: parseTokenAddress(mint, network),
-      symbol: SOLANA_MINT_SYMBOLS[mint] ?? null,
+      symbol: SOLANA_MINT_SYMBOLS[mint] ?? tokenMetadata?.[mint]?.symbol ?? null,
       decimals,
       direction: delta > 0n ? "in" : "out",
       amountBaseUnits: delta < 0n ? -delta : delta,
@@ -470,6 +479,7 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
   private readonly pageSize: number;
   private readonly concurrency: number;
   private readonly sinceSec: number | null;
+  private readonly tokenMetadata: SolanaTokenMetadataMap | undefined;
   private readonly call: (method: string, params: unknown[]) => Promise<unknown>;
   /** `${wallet}:${signature}` to parsed transaction, shared across streams. */
   private readonly memo = new Map<string, ParsedTransaction>();
@@ -494,6 +504,7 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
       options.sinceSec !== undefined && Number.isFinite(options.sinceSec)
         ? options.sinceSec
         : null;
+    this.tokenMetadata = options.tokenMetadata;
     this.call = options.call ?? defaultRpcCall(rpcUrls);
   }
 
@@ -511,7 +522,7 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
     const flows: FlowTick[] = [];
     for (const parsed of parsedTxs) {
       if (!parsed) continue;
-      flows.push(...mintMovements(parsed, network, wallet));
+      flows.push(...mintMovements(parsed, network, wallet, this.tokenMetadata));
       const native = nativeSolMovement(parsed, network, wallet);
       if (native) flows.push(native);
     }

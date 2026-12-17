@@ -51,6 +51,12 @@ import {
 import { ChainHistory } from "../src/sources/chain-history";
 import { NativeHistory, type TxHint } from "../src/sources/native-history";
 import { GeckoTerminalPrice } from "../src/sources/price";
+import {
+  fetchSolanaTokenMetadata,
+  isLikelySpamToken,
+  loadSolanaTokenMetadataFile,
+  type SolanaTokenMetadataMap,
+} from "../src/sources/solana-token-metadata";
 import { ClassifyStage } from "../src/stages/classify";
 import { Store } from "../src/store/store";
 
@@ -74,7 +80,10 @@ Commands:
            [--since-days 730] [--max-flow-pages 20] [--max-tx-pages 20]
            [--max-records <n>] [--limit <n>] [--offset <n>]
            [--max-seconds <n>] [--concurrency <n>] [--price-budget 12]
-           [--force]
+           [--solana-metadata <path>] [--force]
+           (--solana-metadata is loaded only when --network solana)
+  solana-metadata --out <cache.json> [--mints <csv>] [--mints-file <path>]
+           (fetch token metadata into a cache; a mint source is required)
   classify --network <net> --addresses-file <path> --db <path> [--limit <n>]
            [--exclude-non-trading]
   log      --network <net> --addresses-file <path> --db <path> --out <dir>
@@ -409,6 +418,56 @@ function writeCoverageMap(path: string, map: Map<string, WalletCoverage>): void 
   writeFileSync(path, lines.length > 0 ? `${lines.join("\n")}\n` : "", "utf8");
 }
 
+function readMintsFile(path: string): string[] {
+  let content: string;
+  try {
+    content = readFileSync(path, "utf8");
+  } catch (error) {
+    throw new CliError(`cannot read --mints-file ${path}: ${errorMessage(error)}`);
+  }
+  const mints: string[] = [];
+  for (const raw of content.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line === "" || line.startsWith("#")) continue;
+    mints.push(line);
+  }
+  return mints;
+}
+
+async function runSolanaMetadata(flags: Record<string, string>): Promise<void> {
+  const out = requiredFlag(flags, "out");
+  const mints: string[] = [];
+  if (flags.mints !== undefined) {
+    for (const part of flags.mints.split(",")) {
+      const mint = part.trim();
+      if (mint !== "") mints.push(mint);
+    }
+  }
+  if (flags["mints-file"] !== undefined) {
+    mints.push(...readMintsFile(flags["mints-file"]));
+  }
+  const unique = [...new Set(mints)];
+  if (unique.length === 0) {
+    throw new CliError(
+      "solana-metadata requires at least one mint via --mints or --mints-file",
+    );
+  }
+  const result = await fetchSolanaTokenMetadata(unique, { cachePath: out });
+  const spamCandidates = unique.filter((mint) =>
+    isLikelySpamToken(result.tokens[mint])
+  ).length;
+  printSummary({
+    command: "solana-metadata",
+    mints: unique.length,
+    fetched: result.fetched,
+    cached: result.cached,
+    missing: result.missing,
+    spamCandidates,
+    errors: result.errors.length,
+    out,
+  });
+}
+
 async function runHistory(network: Network, flags: Record<string, string>): Promise<void> {
   const addressesFile = requiredFlag(flags, "addresses-file");
   const dbPath = requiredFlag(flags, "db");
@@ -423,6 +482,18 @@ async function runHistory(network: Network, flags: Record<string, string>): Prom
   const concurrency = Math.max(1, optionalIntFlag(flags, "concurrency", 1) ?? 1);
   const priceBudget = optionalIntFlag(flags, "price-budget", 0) ?? 12;
   const force = flags.force === "true" || flags.force === "1";
+  let solanaTokenMetadata: SolanaTokenMetadataMap | undefined;
+  const solanaMetadataPath = flags["solana-metadata"];
+  if (network === "solana" && solanaMetadataPath !== undefined) {
+    if (solanaMetadataPath === "") {
+      throw new CliError("missing value for --solana-metadata");
+    }
+    try {
+      solanaTokenMetadata = loadSolanaTokenMetadataFile(solanaMetadataPath);
+    } catch (error) {
+      throw new CliError(`--solana-metadata: ${errorMessage(error)}`);
+    }
+  }
   const rawAddresses = readAddressesFile(addressesFile, limit, offset);
   const addresses: string[] = [];
   const seen = new Set<string>();
@@ -449,7 +520,10 @@ async function runHistory(network: Network, flags: Record<string, string>): Prom
 
   const store = Store.open(dbPath);
   try {
-    const history = new ChainHistory(store, { sinceSec });
+    const history = new ChainHistory(store, {
+      sinceSec,
+      ...(solanaTokenMetadata ? { solanaTokenMetadata } : {}),
+    });
     const prices = new GeckoTerminalPrice({ budget: priceBudget });
     const worker = async (): Promise<void> => {
       while (true) {
@@ -1494,10 +1568,16 @@ export async function main(argv: string[]): Promise<number> {
           "max-seconds",
           "concurrency",
           "price-budget",
+          "solana-metadata",
           "force",
         ]);
         const network = requireNetwork(flags);
         await runHistory(network, flags);
+        return 0;
+      }
+      case "solana-metadata": {
+        assertKnownFlags(flags, ["out", "mints", "mints-file"]);
+        await runSolanaMetadata(flags);
         return 0;
       }
       case "classify": {

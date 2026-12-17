@@ -111,6 +111,28 @@ describe("ledger join", () => {
     expect(() => parseLedgerReports('{"network":"eth"}\n{not-json')).toThrow(/line 2/);
   });
 
+  test("parses pretty-printed JSON arrays and single objects", () => {
+    const prettyArray = JSON.stringify(
+      [makeReport({ wallet: EVM_A }), makeReport({ wallet: EVM_B, tradeCount: 7 })],
+      null,
+      2,
+    );
+    const fromArray = parseLedgerReports(prettyArray);
+    expect(fromArray.skipped).toBe(0);
+    expect(fromArray.reports.map((report) => report.wallet)).toEqual([EVM_A, EVM_B]);
+    expect(fromArray.reports[1]!.tradeCount).toBe(7);
+
+    const prettyObject = JSON.stringify(
+      makeReport({ wallet: EVM_B, tradeCount: 3 }),
+      null,
+      2,
+    );
+    const fromObject = parseLedgerReports(prettyObject);
+    expect(fromObject.skipped).toBe(0);
+    expect(fromObject.reports).toHaveLength(1);
+    expect(fromObject.reports[0]).toMatchObject({ wallet: EVM_B, tradeCount: 3 });
+  });
+
   test("derives on-chain evidence and win rate only from closed priced positions", () => {
     const evidence = evidenceFromLedgerReport(makeReport(), "onchain");
     expect(evidence).not.toBeNull();

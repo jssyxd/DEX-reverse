@@ -270,6 +270,22 @@ export const STABLE_TOKENS: Record<Network, ReadonlySet<string>> = {
   celo: new Set(),
 };
 
+/** Wrapped-native token address per chain (exact Solana case, lowercase EVM). */
+export const WRAPPED_NATIVE_TOKENS: Record<Network, string | null> = {
+  eth: "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+  bsc: "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",
+  base: "0x4200000000000000000000000000000000000006",
+  arbitrum: "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+  polygon_pos: "0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270",
+  optimism: "0x4200000000000000000000000000000000000006",
+  avax: "0xb31f66aa3c1e785363f0875a1b74e27b85fd66c7",
+  zksync: "0x5aea5775959fbc2557cc8789bc1bf90a239d9a91",
+  scroll: "0x5300000000000000000000000000000000000004",
+  linea: "0xe5d7c2a44ffddf6b295a15c148167daaaf5cf34f",
+  celo: null,
+  solana: "So11111111111111111111111111111111111111112",
+};
+
 function tokenKey(network: Network, token: string): string {
   return network === "solana" ? token : token.toLowerCase();
 }
@@ -316,6 +332,28 @@ const QUOTE_ASSETS: Record<string, true> = {
   BTC: true,
 };
 
+/** Quote priority tier: 0 stable, 1 wrapped/native major, 2 other canonical major, null non-quote. */
+type QuoteTier = 0 | 1 | 2;
+
+function quoteTier(network: Network, leg: SemanticLegInput): QuoteTier | null {
+  if (isStableToken(network, leg.token)) return 0;
+  if (leg.token === null) return 1;
+  const wrapped = WRAPPED_NATIVE_TOKENS[network];
+  if (wrapped !== null && tokenKey(network, leg.token) === wrapped) return 1;
+  const asset = canonicalAsset(network, { token: leg.token, symbol: leg.symbol });
+  if (asset !== null && QUOTE_ASSETS[asset] === true) return 2;
+  return null;
+}
+
+function minQuoteTier(network: Network, legs: SemanticLegInput[]): QuoteTier | null {
+  let best: QuoteTier | null = null;
+  for (const leg of legs) {
+    const tier = quoteTier(network, leg);
+    if (tier !== null && (best === null || tier < best)) best = tier;
+  }
+  return best;
+}
+
 const SUSPICIOUS_SYMBOL = /https?:\/\/|www\.|\.com|\.io|\.in|verify|claim|eligible|airdrop|t\.me\//i;
 const DUST_HUMAN_LIMIT = 1e-6;
 
@@ -338,9 +376,11 @@ function isDustLeg(leg: SemanticLegInput): boolean {
  *
  * Side uses standard wallet semantics with legs' `in` = wallet received and
  * `out` = wallet sent:
- * - quote (stable or native/wrapped major) out + non-quote in => buy
- * - quote in + non-quote out => sell
- * - both or neither => null; wrap/unwrap and non-swaps => null.
+ * - quote legs are tiered: stable (0) > wrapped/native major (1) > other
+ *   canonical major (2)
+ * - quote out + other in => buy; quote in + other out => sell
+ * - equal tiers on both sides, neither side a quote, or wrap/unwrap and
+ *   non-swaps => null.
  */
 export function deriveTradeSemantics(
   network: Network,
@@ -366,19 +406,18 @@ export function deriveTradeSemantics(
 
   let side: "buy" | "sell" | null = null;
   if (action === "swap" && legs.every((leg) => leg.decimals > 0)) {
-    const isQuote = (leg: SemanticLegInput): boolean => {
-      if (isStableToken(network, leg.token)) return true;
-      const asset = canonicalAsset(network, { token: leg.token, symbol: leg.symbol });
-      return asset !== null && QUOTE_ASSETS[asset] === true;
-    };
     const inLegs = legs.filter((leg) => leg.direction === "in");
     const outLegs = legs.filter((leg) => leg.direction === "out");
-    const inQuote = inLegs.some(isQuote);
-    const outQuote = outLegs.some(isQuote);
-    const inNonQuote = inLegs.some((leg) => !isQuote(leg));
-    const outNonQuote = outLegs.some((leg) => !isQuote(leg));
-    if (outQuote && inNonQuote && !(inQuote && outNonQuote)) side = "buy";
-    else if (inQuote && outNonQuote && !(outQuote && inNonQuote)) side = "sell";
+    const inTier = minQuoteTier(network, inLegs);
+    const outTier = minQuoteTier(network, outLegs);
+    if (inTier !== null && outTier !== null) {
+      if (inTier < outTier) side = "sell";
+      else if (outTier < inTier) side = "buy";
+    } else if (outTier !== null) {
+      side = "buy";
+    } else if (inTier !== null) {
+      side = "sell";
+    }
   }
 
   const flags: TradeFlag[] = [];

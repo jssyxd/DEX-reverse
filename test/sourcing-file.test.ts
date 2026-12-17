@@ -9,7 +9,8 @@ import {
   parseFileContent,
 } from "../src/sourcing/file-adapter";
 import { normalizeNetwork } from "../src/sourcing/normalize";
-import type { SourceContext } from "../src/sourcing/types";
+import { renderReportMarkdown } from "../src/sourcing/files";
+import type { SourceContext, SourcingSummary } from "../src/sourcing/types";
 
 const EVM_A = "0x5b43453fce04b92e190f391a83136bfbecedefd1";
 const EVM_A_UPPER = "0x5B43453FCE04B92E190F391A83136BFBECEDEFD1";
@@ -286,5 +287,46 @@ describe("file adapter JSON and JSONL", () => {
     const result = parseFileContent("\ufeff\n\n", "csv", ctx());
     expect(result.candidates).toEqual([]);
     expect(result.errors).toEqual([]);
+  });
+});
+
+describe("report markdown", () => {
+  test("renders page numbers for paginated row errors", () => {
+    const summary: SourcingSummary = {
+      version: 1,
+      inputs: [],
+      manifest: null,
+      filters: {
+        networks: null,
+        minScore: null,
+        minPnlUsd: null,
+        minVolumeUsd: null,
+        minTrades: null,
+        requireVerified: false,
+      },
+      counts: {
+        candidatesFromSources: 0,
+        mergedCandidates: 0,
+        selectedCandidates: 0,
+        rowErrors: 3,
+        sourceErrors: 0,
+      },
+      tiers: { "tier-10": 0, "tier-100": 0, "tier-1000": 0, "tier-2000": 0 },
+      sources: [],
+      rowErrors: [
+        { row: 1, sourceId: "api", field: "address", message: "missing address", page: 1 },
+        { row: 1, sourceId: "api", field: "address", message: "missing address", page: 2 },
+        { row: 2, sourceId: "csv", field: "pnlUsd", message: "bad value" },
+      ],
+      sourceErrors: [],
+    };
+    const markdown = renderReportMarkdown({
+      summary,
+      candidates: [],
+      tiers: { "tier-10": [], "tier-100": [], "tier-1000": [], "tier-2000": [] },
+    });
+    expect(markdown).toContain("- `api` page 1 row 1 [address]: missing address");
+    expect(markdown).toContain("- `api` page 2 row 1 [address]: missing address");
+    expect(markdown).toContain("- `csv` row 2 [pnlUsd]: bad value");
   });
 });
