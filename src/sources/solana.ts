@@ -16,6 +16,35 @@ import { SOLANA_RPC_URL, SOLANA_RPC_URLS } from "../chains";
 /** How many signatures to ask for per page. */
 export const SOLANA_PAGE_SIZE = 1000;
 
+/** Well-known Solana program ids and the labels the log and reports use. */
+export const SOLANA_PROGRAM_LABELS: Readonly<Record<string, string>> = {
+  JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4: "Jupiter Aggregator v6",
+  "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P": "Pump.fun",
+  "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8": "Raydium AMM v4",
+  CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK: "Raydium CLMM",
+  whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc: "Orca Whirlpool",
+  LBUZKhRxPF3XUpBCjp4YzTKgLccjZhTSDM9YuVaPwxo: "Meteora DLMM",
+  "11111111111111111111111111111111": "System Program",
+  TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA: "SPL Token Program",
+  ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL: "Associated Token Account",
+  ComputeBudget111111111111111111111111111111: "Compute Budget",
+};
+
+/** Program ids that frame a transaction rather than naming a protocol. */
+const INFRA_PROGRAM_IDS = new Set([
+  "11111111111111111111111111111111",
+  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+  "ComputeBudget111111111111111111111111111111",
+]);
+
+/** Known Solana mint addresses and their symbols. */
+const SOLANA_MINT_SYMBOLS: Readonly<Record<string, string>> = {
+  "So11111111111111111111111111111111111111112": "WSOL",
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: "USDC",
+  Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: "USDT",
+};
+
 export interface SolanaHistoryOptions {
   rpcUrl?: string;
   /** Endpoint rotation list; defaults to the keyless mirrors. */
@@ -62,6 +91,8 @@ interface ParsedTransaction {
   fee: bigint | null;
   /** True when this wallet is the fee payer (first signer). */
   isFeePayer: boolean;
+  /** Program ids touched by the transaction, top-level then inner, unique. */
+  programs: string[];
 }
 
 
@@ -249,6 +280,66 @@ export function isFeePayer(accountKeys: unknown, wallet: string): boolean {
 }
 
 /**
+ * The first non-infra program's label, falling back to its raw id, then the
+ * first program's raw id. Returns null when the transaction named no program.
+ */
+export function detectProgramLabel(programs: readonly string[]): string | null {
+  for (const programId of programs) {
+    const label = SOLANA_PROGRAM_LABELS[programId];
+    if (label !== undefined && !INFRA_PROGRAM_IDS.has(programId)) return label;
+  }
+  const nonInfra = programs.find((programId) => !INFRA_PROGRAM_IDS.has(programId));
+  if (nonInfra !== undefined) return SOLANA_PROGRAM_LABELS[nonInfra] ?? nonInfra;
+  return programs[0] ?? null;
+}
+
+/** The public key a message account key names, whether string or object. */
+function accountKeyPubkey(key: unknown): string | null {
+  if (typeof key === "string") return key;
+  if (typeof key !== "object" || key === null) return null;
+  const pubkey = (key as Record<string, unknown>).pubkey;
+  return typeof pubkey === "string" ? pubkey : null;
+}
+
+/** The program id one instruction names, or null when malformed. */
+function instructionProgramId(instruction: unknown, accountKeys: readonly unknown[]): string | null {
+  if (typeof instruction !== "object" || instruction === null) return null;
+  const record = instruction as Record<string, unknown>;
+  if (typeof record.programId === "string" && record.programId !== "") return record.programId;
+  const rawIndex = record.programIdIndex;
+  if (typeof rawIndex !== "number" || !Number.isInteger(rawIndex) || rawIndex < 0) return null;
+  return accountKeyPubkey(accountKeys[rawIndex]);
+}
+
+/** Unique program ids from the top-level instructions, then inner groups. */
+function collectPrograms(
+  message: Record<string, unknown> | undefined,
+  meta: Record<string, unknown> | undefined,
+): string[] {
+  const programs = new Set<string>();
+  if (!message) return [];
+  const accountKeys = Array.isArray(message.accountKeys) ? message.accountKeys : [];
+  const addInstructions = (raw: unknown): void => {
+    if (!Array.isArray(raw)) return;
+    for (const instruction of raw) {
+      const programId = instructionProgramId(instruction, accountKeys);
+      if (programId !== null) programs.add(programId);
+    }
+  };
+  const addInnerGroups = (raw: unknown): void => {
+    if (!Array.isArray(raw)) return;
+    for (const group of raw) {
+      if (typeof group !== "object" || group === null) continue;
+      addInstructions((group as Record<string, unknown>).instructions);
+    }
+  };
+  addInstructions(message.instructions);
+  addInnerGroups(message.innerInstructions);
+  addInnerGroups(meta?.innerInstructions);
+  return [...programs];
+}
+
+/**
  * Parse a `getTransaction` result into the wallet's balances.
  *
  * The movement of a wallet is the difference between its balances before
@@ -274,12 +365,10 @@ export function parseTransactionBalances(
     .map(parseTokenBalance)
     .filter((balance): balance is TokenBalance => balance !== null && balance.owner === wallet);
 
-  const accountKeys = (result.transaction as Record<string, unknown> | undefined)
-    ?.message as unknown;
-  const index = walletAccountIndex(
-    (accountKeys as Record<string, unknown> | undefined)?.accountKeys,
-    wallet,
-  );
+  const transaction = result.transaction as Record<string, unknown> | undefined;
+  const message = transaction?.message as Record<string, unknown> | undefined;
+  const accountKeys = message?.accountKeys;
+  const index = walletAccountIndex(accountKeys, wallet);
   const preLamports = index !== null
     ? bigintField((meta.preBalances as unknown[] | undefined)?.[index])
     : null;
@@ -297,10 +386,8 @@ export function parseTransactionBalances(
     postLamports,
     computeUnitsConsumed: bigintField(meta.computeUnitsConsumed),
     fee: bigintField(meta.fee),
-    isFeePayer: isFeePayer(
-      (accountKeys as Record<string, unknown> | undefined)?.accountKeys,
-      wallet,
-    ),
+    isFeePayer: isFeePayer(accountKeys, wallet),
+    programs: collectPrograms(message, meta),
   };
 }
 
@@ -331,7 +418,7 @@ function mintMovements(balances: ParsedTransaction, network: Network, wallet: Ad
       blockNumber: balances.slot,
       blockTimestamp: balances.blockTime,
       token: parseTokenAddress(mint, network),
-      symbol: null,
+      symbol: SOLANA_MINT_SYMBOLS[mint] ?? null,
       decimals,
       direction: delta > 0n ? "in" : "out",
       amountBaseUnits: delta < 0n ? -delta : delta,
@@ -364,7 +451,7 @@ function nativeSolMovement(
     blockNumber: balances.slot,
     blockTimestamp: balances.blockTime,
     token: null,
-    symbol: null,
+    symbol: "SOL",
     decimals: 9,
     direction: delta > 0n ? "in" : "out",
     amountBaseUnits: delta < 0n ? -delta : delta,
@@ -451,7 +538,7 @@ export class SolanaHistory implements WalletFlowSource, WalletTxSource {
         txHash: parseTxHash(parsed.signature, network),
         blockNumber: parsed.slot,
         blockTimestamp: parsed.blockTime,
-        method: null,
+        method: parsed.isFeePayer ? detectProgramLabel(parsed.programs) : null,
         nonce: null,
         gasUsed: parsed.computeUnitsConsumed,
         gasLimit: null,

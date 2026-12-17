@@ -8,6 +8,8 @@ import { CHAIN_NAMES } from "../chains";
 import { candidateId } from "../domain/ids";
 import type { Address, LegRow, Network, TradeRecord } from "../domain/types";
 import { formatHumanAmount } from "../export/tx-csv";
+import { deriveTradeSemantics } from "./enrich";
+import type { TradeFlag } from "./enrich";
 import type { Store } from "../store/store";
 
 export interface WalletLogMeta {
@@ -42,8 +44,63 @@ export interface ChainSummaryMeta {
   untilSec: number;
 }
 
-const DEFAULT_SOURCE = "DEX-reverse (GeckoTerminal + Blockscout/public RPC)";
+const DEFAULT_SOURCE =
+  "DEX-reverse recon store (etherscan/blockscout/routescan/solana/rpc)";
 const RULE = "=".repeat(60);
+
+type ActionStatKey =
+  | "buy"
+  | "sell"
+  | "swap"
+  | "transfer_in"
+  | "transfer_out"
+  | "wrap_unwrap"
+  | "unknown";
+
+const ACTION_LABELS: Record<ActionStatKey, string> = {
+  buy: "[买入]",
+  sell: "[卖出]",
+  swap: "[兑换]",
+  transfer_in: "[转入]",
+  transfer_out: "[转出]",
+  wrap_unwrap: "[包装/解包]",
+  unknown: "[交易]",
+};
+
+const ACTION_STAT_ORDER: Array<{ key: ActionStatKey; label: string }> = [
+  { key: "buy", label: "买入" },
+  { key: "sell", label: "卖出" },
+  { key: "swap", label: "兑换" },
+  { key: "transfer_in", label: "转入" },
+  { key: "transfer_out", label: "转出" },
+  { key: "wrap_unwrap", label: "包装" },
+  { key: "unknown", label: "交易" },
+];
+
+interface TradeDescription {
+  label: string;
+  statKey: ActionStatKey;
+  flags: TradeFlag[];
+}
+
+function describeTrade(trade: TradeRecord): TradeDescription {
+  const derived = deriveTradeSemantics(trade.network, trade.legs, {
+    method: trade.method,
+    feeNative: trade.feeNative,
+  });
+  let statKey: ActionStatKey;
+  if (derived.action === "swap") {
+    const side = trade.side ?? derived.side;
+    statKey = side === "buy" ? "buy" : side === "sell" ? "sell" : "swap";
+  } else {
+    statKey = derived.action;
+  }
+  return {
+    label: ACTION_LABELS[statKey],
+    statKey,
+    flags: derived.flags,
+  };
+}
 
 function isoUtc(sec: number): string {
   return new Date(sec * 1000).toISOString();
@@ -59,14 +116,18 @@ function formatUsd(value: number | null): string {
 }
 
 function formatLeg(leg: LegRow): string {
-  const token = leg.symbol || (leg.token ?? "native");
+  const token = leg.symbol || leg.token || "native";
   const amount = formatHumanAmount(leg.amountBaseUnits, leg.decimals);
   return `${leg.direction} token=${token} amount=${amount} usd=${formatUsd(leg.usdValue)}`;
 }
 
-function formatTradeLine(trade: TradeRecord, wallet: Address): string {
+function formatTradeLine(
+  trade: TradeRecord,
+  wallet: Address,
+  description: TradeDescription,
+): string {
   const hasLegs = trade.legs.length > 0;
-  const kind = hasLegs ? "[成交]" : "[交易]";
+  const kind = description.label;
   const legs = hasLegs ? trade.legs.map(formatLeg).join(" ; ") : "legs=-";
   const feeNative = trade.feeNative === null ? "-" : trade.feeNative.toString();
   const feeUsd = formatUsd(trade.feeUsd);
@@ -83,6 +144,9 @@ function formatTradeLine(trade: TradeRecord, wallet: Address): string {
     `fee=${feeNative}/${feeUsd}`,
     `source=${trade.source}`,
   ];
+  if (description.flags.length > 0) {
+    parts.push(`flags=${description.flags.join(",")}`);
+  }
   return `${parts[0]} | ${parts.slice(1).join(" | ")}`;
 }
 
@@ -128,6 +192,23 @@ export function renderWalletLog(
     (trade) =>
       trade.volumeUsd !== null || trade.legs.some((leg) => leg.usdValue !== null),
   ).length;
+  const described = trades.map((trade) => ({
+    trade,
+    description: describeTrade(trade),
+  }));
+  const actionCounts: Record<ActionStatKey, number> = {
+    buy: 0,
+    sell: 0,
+    swap: 0,
+    transfer_in: 0,
+    transfer_out: 0,
+    wrap_unwrap: 0,
+    unknown: 0,
+  };
+  for (const item of described) actionCounts[item.description.statKey] += 1;
+  const actionStatLine = `动作统计: ${ACTION_STAT_ORDER.map(
+    ({ key, label }) => `${label} ${actionCounts[key]}`,
+  ).join(" / ")}`;
 
   const oldest = trades[0]?.blockTimestamp ?? null;
   const newest = trades[trades.length - 1]?.blockTimestamp ?? null;
@@ -147,13 +228,15 @@ export function renderWalletLog(
     "",
     "【口径说明】",
     "- 时间均为 UTC。",
-    "- [成交] = 含代币移动的交易；[交易] = 无代币移动的交易。",
+    "- 动作标签: [买入]/[卖出] = 用报价资产(稳定币/原生/主流资产)买入/卖出非报价资产；[兑换] = 代币兑换(方向未定或双边)；[转入]/[转出] = 单边转入/转出；[包装/解包] = 同资产包装/解包；[交易] = 无代币移动或无法判定。",
+    "- 标记 flags: dust = 全部腿金额<=1e-6；passive_inbound = 无方法的被动转入；spam_airdrop = 被动转入且符号疑似广告/空投；无标记不显示。",
     "- 数量为可读格式；USD 可为空，显示为 -。",
     "",
     "【交易统计】",
     `交易笔数: ${trades.length}`,
     `代币移动笔数: ${legCount}`,
     `配对: ${paired} / 部分: ${partial} / 未知: ${unknown}`,
+    actionStatLine,
     `有USD估值笔数: ${priced}`,
     `时间范围: ${range}`,
   ];
@@ -168,8 +251,8 @@ export function renderWalletLog(
   }
 
   lines.push("", "【逐笔交易流水】", "----");
-  for (const trade of trades) {
-    lines.push(formatTradeLine(trade, wallet));
+  for (const item of described) {
+    lines.push(formatTradeLine(item.trade, wallet, item.description));
   }
 
   return lines.join("\n") + "\n";

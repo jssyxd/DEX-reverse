@@ -29,6 +29,10 @@ import {
   writeWalletLog,
   type ChainSummaryRow,
 } from "../src/recon/log";
+import {
+  analyzeDataRequirements,
+  renderRequirementsMarkdown,
+} from "../src/recon/requirements";
 import { ChainHistory } from "../src/sources/chain-history";
 import { NativeHistory, type TxHint } from "../src/sources/native-history";
 import { GeckoTerminalPrice } from "../src/sources/price";
@@ -62,6 +66,9 @@ Commands:
   enrich   --network <net> --addresses-file <path> --db <path> --out <dir>
            [--price-db <path>] [--since-days 730] [--limit <n>] [--offset <n>]
            [--force] [--no-native] [--decode-methods] [--method-cache <path>]
+  requirements --network <net> --addresses-file <path> --db <path>
+           [--since-days 730] [--limit <n>] [--offset <n>]
+           [--price-db <path>] [--out <dir>]
 
 Common:
   --help   Print this usage and exit 0.
@@ -760,6 +767,100 @@ export function selectNativeTxHints(
 }
 
 
+function runRequirements(network: Network, flags: Record<string, string>): void {
+  const addressesFile = requiredFlag(flags, "addresses-file");
+  const dbPath = requiredFlag(flags, "db");
+  const sinceDays = intFlag(flags, "since-days", { fallback: 730, min: 0 });
+  const limit = optionalIntFlag(flags, "limit", 0);
+  const offset = optionalIntFlag(flags, "offset", 0) ?? 0;
+  const rawAddresses = readAddressesFile(addressesFile, limit, offset);
+
+  // Requirements screening covers valid wallets only; malformed lines are
+  // skipped (unlike enrich, which records a row error per wallet).
+  const wallets: Address[] = [];
+  for (const raw of rawAddresses) {
+    try {
+      wallets.push(parseAddress(raw, network));
+    } catch {
+      // Skip invalid address lines.
+    }
+  }
+
+  const explicitPriceDb = flags["price-db"];
+  const envPriceDb = process.env.RECON_PRICE_DB;
+  const priceDbPath =
+    explicitPriceDb !== undefined && explicitPriceDb !== ""
+      ? explicitPriceDb
+      : envPriceDb !== undefined && envPriceDb !== ""
+        ? envPriceDb
+        : undefined;
+  const out =
+    flags.out !== undefined && flags.out !== "" ? flags.out : undefined;
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const untilSec = nowSec;
+  const sinceSec = nowSec - sinceDays * 86400;
+
+  const store = Store.open(dbPath);
+  let prices: SqlitePriceLookup | null = null;
+  try {
+    if (priceDbPath !== undefined) {
+      try {
+        prices = openPriceDb(priceDbPath, { maxAgeSec: 1800 });
+      } catch (error) {
+        throw new CliError(errorMessage(error));
+      }
+    }
+    const report = analyzeDataRequirements(
+      store,
+      network,
+      wallets,
+      sinceSec,
+      untilSec,
+      {
+        prices,
+        priceDbPath: priceDbPath ?? null,
+        nowSec,
+      },
+    );
+
+    if (out !== undefined) {
+      mkdirSync(out, { recursive: true });
+      writeFileSync(
+        join(out, "data-requirements.json"),
+        `${JSON.stringify(report, null, 2)}\n`,
+        "utf8",
+      );
+      writeFileSync(
+        join(out, "data-requirements.md"),
+        renderRequirementsMarkdown(report),
+        "utf8",
+      );
+    }
+
+    const payload: Record<string, unknown> = {
+      command: "requirements",
+      network,
+      wallets: report.summary.wallets,
+      traderCandidates: report.summary.traderCandidates,
+      airdropNoise: report.summary.airdropNoise,
+      requiredAssets: report.summary.requiredAssets.length,
+      coveredAssets: report.summary.coveredAssets,
+      missingAssets: report.summary.missingAssets.length,
+      swapImpliedLegs: report.summary.swapImpliedLegs,
+      unpricedLegs: report.summary.unpricedLegs,
+    };
+    if (out !== undefined) payload.out = out;
+    printSummary(payload);
+  } finally {
+    try {
+      prices?.close();
+    } finally {
+      store.close();
+    }
+  }
+}
+
 async function runEnrich(network: Network, flags: Record<string, string>): Promise<void> {
   const addressesFile = requiredFlag(flags, "addresses-file");
   const dbPath = requiredFlag(flags, "db");
@@ -1201,6 +1302,21 @@ export async function main(argv: string[]): Promise<number> {
         ]);
         const network = requireNetwork(flags);
         runLog(network, flags);
+        return 0;
+      }
+      case "requirements": {
+        assertKnownFlags(flags, [
+          "network",
+          "addresses-file",
+          "db",
+          "since-days",
+          "limit",
+          "offset",
+          "price-db",
+          "out",
+        ]);
+        const network = requireNetwork(flags);
+        runRequirements(network, flags);
         return 0;
       }
       default:

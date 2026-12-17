@@ -7,6 +7,7 @@ import {
   parseSignatureEntry,
   parseTransactionBalances,
   serializeCursor,
+  detectProgramLabel,
 } from "../src/sources/solana";
 
 describe("Solana parsers", () => {
@@ -64,6 +65,8 @@ describe("Solana parsers", () => {
     // native lamports: the diff is 1 lamport out.
     expect(parsed?.preLamports).toBe(100n);
     expect(parsed?.postLamports).toBe(99n);
+    // no instructions in the synthetic payload.
+    expect(parsed?.programs).toEqual([]);
   });
 
   test("RPC errors reject instead of returning an empty exhausted page", async () => {
@@ -261,5 +264,194 @@ describe("Solana cutoff pruning", () => {
     const page = await history.walletFlows("solana", wallet, null);
     expect(fetched).toEqual([SIG_A, SIG_B]);
     expect(page.next).toBe(SIG_B);
+  });
+});
+
+describe("Solana program metadata", () => {
+  const wallet = "A7dJAM7v54Vj4C78oAsmvvfQTz6BRsxtgZRqKpQYe5v9";
+  const sig = "2EMAPHUAv367itdcp4yHHj8Ms1Dt4oFU6MwC6Y3oVoqqHBaZpvrYdj55us2YYZhh8unvfQnVDGCR5aAKPAfVgug8";
+  const JUPITER = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
+  const PUMP = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
+  const RAYDIUM_AMM = "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8";
+  const RAYDIUM_CLMM = "CAMMCzo5YL8w4VFF8KVHrK22GGUsp5VTaW7grrKgrWqK";
+  const ORCA = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";
+  const UNKNOWN_PROGRAM = "SomeUnknownProgram111111111111111111111111111";
+  const COMPUTE_BUDGET = "ComputeBudget111111111111111111111111111111";
+  const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+  const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+
+  test("program ids are collected from top-level and inner instructions, deduped in order", () => {
+    const raw = {
+      result: {
+        slot: 1,
+        blockTime: 100,
+        transaction: {
+          message: {
+            accountKeys: [
+              { pubkey: wallet, signer: true },
+              COMPUTE_BUDGET,
+              { pubkey: JUPITER },
+              SYSTEM_PROGRAM,
+            ],
+            instructions: [
+              { programIdIndex: 1 },
+              { programId: COMPUTE_BUDGET },
+              { programIdIndex: 2 },
+              "not an instruction",
+              { programIdIndex: 99 },
+              { programIdIndex: "2" },
+              null,
+            ],
+            innerInstructions: [
+              {
+                index: 0,
+                instructions: [
+                  { programId: TOKEN_PROGRAM },
+                  { programIdIndex: 2 },
+                  { programIdIndex: 3 },
+                ],
+              },
+              {
+                index: 1,
+                instructions: [
+                  { programIdIndex: 0 },
+                  { programId: RAYDIUM_CLMM },
+                ],
+              },
+            ],
+          },
+        },
+        meta: {
+          preTokenBalances: [],
+          postTokenBalances: [],
+          innerInstructions: [
+            {
+              index: 0,
+              instructions: [{ programId: RAYDIUM_AMM }, { programIdIndex: 2 }],
+            },
+          ],
+        },
+      },
+    };
+    const parsed = parseTransactionBalances(raw, wallet, sig);
+    expect(parsed?.programs).toEqual([
+      COMPUTE_BUDGET,
+      JUPITER,
+      TOKEN_PROGRAM,
+      SYSTEM_PROGRAM,
+      wallet,
+      RAYDIUM_CLMM,
+      RAYDIUM_AMM,
+    ]);
+  });
+
+  function txPayload(message: Record<string, unknown>): unknown {
+    return {
+      result: {
+        slot: 1,
+        blockTime: 100,
+        transaction: { message },
+        meta: { preTokenBalances: [], postTokenBalances: [], fee: "5000" },
+      },
+    };
+  }
+
+  async function methodFor(message: Record<string, unknown>): Promise<string | null> {
+    const history = new SolanaHistory({
+      call: async (method) => {
+        if (method === "getSignaturesForAddress") {
+          return { result: [{ signature: sig, slot: 1, blockTime: 100, err: null }] };
+        }
+        return txPayload(message);
+      },
+    });
+    const page = await history.walletTransactions("solana", parseAddress(wallet, "solana"), null);
+    return page.items[0]?.method ?? null;
+  }
+
+  test("a fee payer transaction takes its protocol label as method", async () => {
+    const feePayerKey = { pubkey: wallet, signer: true };
+    expect(await methodFor({
+      accountKeys: [feePayerKey],
+      instructions: [{ programId: JUPITER }],
+    })).toBe("Jupiter Aggregator v6");
+    expect(await methodFor({
+      accountKeys: [feePayerKey],
+      instructions: [{ programId: PUMP }],
+    })).toBe("Pump.fun");
+    expect(await methodFor({
+      accountKeys: [feePayerKey],
+      instructions: [{ programId: RAYDIUM_AMM }],
+    })).toBe("Raydium AMM v4");
+  });
+
+  test("a known protocol label wins over infra and unknown programs", async () => {
+    expect(await methodFor({
+      accountKeys: [{ pubkey: wallet, signer: true }],
+      instructions: [
+        { programId: COMPUTE_BUDGET },
+        { programId: UNKNOWN_PROGRAM },
+        { programId: ORCA },
+      ],
+    })).toBe("Orca Whirlpool");
+    expect(detectProgramLabel([UNKNOWN_PROGRAM, RAYDIUM_CLMM])).toBe("Raydium CLMM");
+  });
+
+  test("an unknown program falls back to its raw program id", async () => {
+    expect(await methodFor({
+      accountKeys: [{ pubkey: wallet, signer: true }],
+      instructions: [{ programId: COMPUTE_BUDGET }, { programId: UNKNOWN_PROGRAM }],
+    })).toBe(UNKNOWN_PROGRAM);
+  });
+
+  test("a passive transaction (wallet not fee payer) keeps method null", async () => {
+    expect(await methodFor({
+      accountKeys: [
+        { pubkey: "6nmh4zotwfx1t5jo1b2FE3mpBL1JNGJxGmCgc1V4GrLH", signer: true },
+        { pubkey: wallet, signer: false },
+      ],
+      instructions: [{ programId: JUPITER }],
+    })).toBeNull();
+  });
+
+  test("known mints and native SOL carry symbols; unknown mints stay null", async () => {
+    const WSOL = "So11111111111111111111111111111111111111112";
+    const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+    const USDT = "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB";
+    const UNKNOWN_MINT = "6exBe7DWtZrpJvwELS6tHFkp42LXY5qisxVeCZBipump";
+    const postTokenBalances = [WSOL, USDC, USDT, UNKNOWN_MINT].map((mint, index) => ({
+      mint,
+      owner: wallet,
+      uiTokenAmount: { amount: String(10 + index), decimals: 6 },
+    }));
+    const history = new SolanaHistory({
+      call: async (method) => {
+        if (method === "getSignaturesForAddress") {
+          return { result: [{ signature: sig, slot: 1, blockTime: 100, err: null }] };
+        }
+        return {
+          result: {
+            slot: 1,
+            blockTime: 100,
+            transaction: { message: { accountKeys: [{ pubkey: wallet, signer: true }] } },
+            meta: {
+              preTokenBalances: [],
+              postTokenBalances,
+              preBalances: [1_000_000_000],
+              postBalances: [900_000_000],
+              fee: "5000",
+              innerInstructions: [],
+            },
+          },
+        };
+      },
+    });
+    const page = await history.walletFlows("solana", parseAddress(wallet, "solana"), null);
+    const symbols = new Map(page.items.map((tick) => [tick.token ?? "native", tick.symbol]));
+    expect(symbols.get(WSOL)).toBe("WSOL");
+    expect(symbols.get(USDC)).toBe("USDC");
+    expect(symbols.get(USDT)).toBe("USDT");
+    expect(symbols.get(UNKNOWN_MINT)).toBeNull();
+    expect(symbols.get("native")).toBe("SOL");
   });
 });

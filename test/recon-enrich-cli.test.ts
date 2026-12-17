@@ -267,13 +267,15 @@ describe("recon CLI enrich command", () => {
     expect(record.network).toBe("eth");
     expect(record.wallet).toBe(WALLET);
     expect(record.action).toBe("swap");
-    expect(record.side).toBe("buy");
+    expect(record.side).toBe("sell");
     expect(record.volumeUsd).toBeCloseTo(1000, 6);
     expect(record.feeUsd).toBeCloseTo(2, 6);
     const outLeg = record.legs.find((leg: { direction: string }) => leg.direction === "out");
     const inLeg = record.legs.find((leg: { direction: string }) => leg.direction === "in");
     expect(outLeg.usdValue).toBeCloseTo(1000, 6);
+    expect(outLeg.usdSource).toBe("swap_implied");
     expect(inLeg.usdValue).toBeCloseTo(1000, 6);
+    expect(inLeg.usdSource).toBe("series");
 
     const enrichmentPath = join(outDir, "enrichment.jsonl");
     const enrichmentLines = readFileSync(enrichmentPath, "utf8").trimEnd().split("\n");
@@ -295,12 +297,13 @@ describe("recon CLI enrich command", () => {
     expect(existsSync(walletLogPath)).toBe(true);
     expect(existsSync(summaryLogPath)).toBe(true);
     const walletLog = readFileSync(walletLogPath, "utf8");
-    expect(walletLog).toContain("side=buy");
+    expect(walletLog).toContain("[卖出]");
+    expect(walletLog).toContain("side=sell");
     expect(walletLog).toContain("usd=1000.00");
     expect(walletLog).toContain("fee=1000000000000000/2.00");
   });
 
-  test("rerun without --force skips the complete wallet and leaves records byte-identical", async () => {
+  test("rerun without --force skips the complete wallet and leaves stored state unchanged", async () => {
     const dir = makeTempDir();
     const dbPath = join(dir, "recon.db");
     const priceDbPath = join(dir, "prices.sqlite");
@@ -354,7 +357,27 @@ describe("recon CLI enrich command", () => {
       complete: true,
       skipped: true,
     });
-    expect(readFileSync(recordsPath, "utf8")).toBe(firstRecords);
+    const stripUsdSource = (text: string) =>
+      text
+        .trimEnd()
+        .split("\n")
+        .map((line) => {
+          const record = JSON.parse(line);
+          for (const leg of record.legs) delete leg.usdSource;
+          return record;
+        });
+    // Skipped rerun recomputes records from persisted legs, so derived USD
+    // becomes "provided"; every other field matches the first run.
+    expect(stripUsdSource(readFileSync(recordsPath, "utf8"))).toEqual(
+      stripUsdSource(firstRecords),
+    );
+    const secondRecord = JSON.parse(readFileSync(recordsPath, "utf8").trim());
+    expect(secondRecord.side).toBe("sell");
+    expect(
+      secondRecord.legs.every(
+        (leg: { usdSource: string }) => leg.usdSource === "provided",
+      ),
+    ).toBe(true);
     expect(snapshotWalletState(dbPath)).toEqual(before);
   });
 

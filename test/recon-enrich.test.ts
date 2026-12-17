@@ -6,13 +6,18 @@ import { join } from "node:path";
 import { parseAddress, parseTxHash } from "../src/domain/ids";
 import type { SourceId, TokenAddress, TxHash } from "../src/domain/types";
 import { Store } from "../src/store/store";
-import type { NativeTransfer, PriceLookup } from "../src/recon/enrich";
+import type {
+  NativeTransfer,
+  PriceLookup,
+  SemanticLegInput,
+} from "../src/recon/enrich";
 import {
   NATIVE_ASSETS,
   STABLE_SYMBOLS,
   STABLE_TOKENS,
   TOKEN_ASSETS,
   canonicalAsset,
+  deriveTradeSemantics,
   enrichWallet,
   isStableSymbol,
   isStableToken,
@@ -236,9 +241,12 @@ describe("canonical assets", () => {
     expect(nativeLeg.decimals).toBe(9);
     expect(nativeLeg.amountHuman).toBe("1.5");
     expect(nativeLeg.usdValue).toBe(150);
+    expect(nativeLeg.usdSource).toBe("series");
     expect(record.action).toBe("swap");
-    expect(record.side).toBe("buy");
-    expect(record.legs.find((leg) => leg.token === SOL_TOKEN_MINT)?.usdValue).toBe(150);
+    expect(record.side).toBe("sell");
+    const tokenLeg = record.legs.find((leg) => leg.token === SOL_TOKEN_MINT);
+    expect(tokenLeg?.usdValue).toBe(150);
+    expect(tokenLeg?.usdSource).toBe("swap_implied");
     store.close();
   });
 });
@@ -324,7 +332,7 @@ describe("native legs", () => {
     const tx1 = byHash.get(tx(0xab))!;
     expect(tx1.action).toBe("swap");
     expect(tx1.pairing).toBe("paired");
-    expect(tx1.side).toBe("buy");
+    expect(tx1.side).toBe("sell");
     const nativeIn = tx1.legs.find((leg) => leg.token === null && leg.direction === "in");
     expect(nativeIn).toBeDefined();
     expect(nativeIn?.symbol).toBe("ETH");
@@ -414,14 +422,18 @@ describe("USD pricing", () => {
     const longLeg = r1.legs.find((leg) => leg.token === LONG)!;
     const wethLeg = r1.legs.find((leg) => leg.token === WETH)!;
     expect(usdLeg.usdValue).toBe(2.5);
+    expect(usdLeg.usdSource).toBe("stable");
     expect(usdLeg.amountHuman).toBe("2.5");
     expect(wethLeg.usdValue).toBe(1000);
+    expect(wethLeg.usdSource).toBe("series");
     expect(longLeg.usdValue).toBeNull();
+    expect(longLeg.usdSource).toBeNull();
     expect(r1.volumeUsd).toBe(1000);
-    expect(r1.side).toBe("buy");
+    expect(r1.side).toBe("sell");
 
     const r2 = byHash.get(tx2)!;
     expect(r2.legs[0]?.usdValue).toBe(99);
+    expect(r2.legs[0]?.usdSource).toBe("provided");
 
     // Missing price: mapped asset stays null.
     const storeNoPrice = Store.open(":memory:");
@@ -580,25 +592,25 @@ describe("side and volume", () => {
   test("side is buy/sell on quote-vs-longtail swaps and null otherwise", () => {
     const store = Store.open(":memory:");
 
-    // buy via WETH
+    // buy via WETH: quote out, long-tail in
     const buy = seedTrade(store, 1);
-    seedLeg(store, { txHash: buy, direction: "in", token: WETH, symbol: "WETH", amountBaseUnits: 10n ** 18n });
-    seedLeg(store, { txHash: buy, direction: "out", token: LONG, symbol: "LONG", amountBaseUnits: 100n });
+    seedLeg(store, { txHash: buy, direction: "out", token: WETH, symbol: "WETH", amountBaseUnits: 10n ** 18n });
+    seedLeg(store, { txHash: buy, direction: "in", token: LONG, symbol: "LONG", amountBaseUnits: 100n });
 
-    // sell via stable
+    // sell via stable: quote in, long-tail out
     const sell = seedTrade(store, 2);
-    seedLeg(store, { txHash: sell, direction: "out", token: USDC, symbol: "USDC", decimals: 6, amountBaseUnits: 1_000_000n });
-    seedLeg(store, { txHash: sell, direction: "in", token: LONG, symbol: "LONG", amountBaseUnits: 100n });
+    seedLeg(store, { txHash: sell, direction: "in", token: USDC, symbol: "USDC", decimals: 6, amountBaseUnits: 1_000_000n });
+    seedLeg(store, { txHash: sell, direction: "out", token: LONG, symbol: "LONG", amountBaseUnits: 100n });
 
-    // buy via stable
+    // buy via stable: stable out, long-tail in
     const stableBuy = seedTrade(store, 3);
-    seedLeg(store, { txHash: stableBuy, direction: "in", token: USDC, symbol: "USDC", decimals: 6, amountBaseUnits: 1_000_000n });
-    seedLeg(store, { txHash: stableBuy, direction: "out", token: LONG, symbol: "LONG", amountBaseUnits: 100n });
+    seedLeg(store, { txHash: stableBuy, direction: "out", token: USDC, symbol: "USDC", decimals: 6, amountBaseUnits: 1_000_000n });
+    seedLeg(store, { txHash: stableBuy, direction: "in", token: LONG, symbol: "LONG", amountBaseUnits: 100n });
 
-    // sell via WETH
+    // sell via WETH: quote in, long-tail out
     const wethSell = seedTrade(store, 4);
-    seedLeg(store, { txHash: wethSell, direction: "out", token: WETH, symbol: "WETH", amountBaseUnits: 10n ** 18n });
-    seedLeg(store, { txHash: wethSell, direction: "in", token: LONG2, symbol: "LONG2", amountBaseUnits: 100n });
+    seedLeg(store, { txHash: wethSell, direction: "in", token: WETH, symbol: "WETH", amountBaseUnits: 10n ** 18n });
+    seedLeg(store, { txHash: wethSell, direction: "out", token: LONG2, symbol: "LONG2", amountBaseUnits: 100n });
 
     // token-token has no quote
     const tokenToken = seedTrade(store, 5);
@@ -675,17 +687,17 @@ describe("side and volume", () => {
     const store = Store.open(":memory:");
 
     const buy = seedTrade(store, 1);
-    seedLeg(store, { txHash: buy, direction: "in", token: USDC, symbol: "USDC", decimals: 6, amountBaseUnits: 1_000_000_000n });
-    seedLeg(store, { txHash: buy, direction: "out", token: LONG, symbol: "LONG", amountBaseUnits: 100n });
+    seedLeg(store, { txHash: buy, direction: "out", token: USDC, symbol: "USDC", decimals: 6, amountBaseUnits: 1_000_000_000n });
+    seedLeg(store, { txHash: buy, direction: "in", token: LONG, symbol: "LONG", amountBaseUnits: 100n });
 
     const sell = seedTrade(store, 2);
-    seedLeg(store, { txHash: sell, direction: "out", token: WETH, symbol: "WETH", amountBaseUnits: 1_000_000_000_000_000_000n });
-    seedLeg(store, { txHash: sell, direction: "in", token: LONG, symbol: "LONG", amountBaseUnits: 100n });
+    seedLeg(store, { txHash: sell, direction: "in", token: WETH, symbol: "WETH", amountBaseUnits: 1_000_000_000_000_000_000n });
+    seedLeg(store, { txHash: sell, direction: "out", token: LONG, symbol: "LONG", amountBaseUnits: 100n });
 
-    const ambiguous = seedTrade(store, 3);
-    seedLeg(store, { txHash: ambiguous, direction: "in", token: USDC, symbol: "USDC", decimals: 6, amountBaseUnits: 100_000_000n });
-    seedLeg(store, { txHash: ambiguous, direction: "out", token: LONG, symbol: "LONG", amountBaseUnits: 100n });
-    seedLeg(store, { txHash: ambiguous, direction: "out", token: LONG2, symbol: "LONG2", amountBaseUnits: 200n });
+    const multiOut = seedTrade(store, 3);
+    seedLeg(store, { txHash: multiOut, direction: "in", token: USDC, symbol: "USDC", decimals: 6, amountBaseUnits: 100_000_000n });
+    seedLeg(store, { txHash: multiOut, direction: "out", token: LONG, symbol: "LONG", amountBaseUnits: 100n });
+    seedLeg(store, { txHash: multiOut, direction: "out", token: LONG2, symbol: "LONG2", amountBaseUnits: 200n });
 
     const result = enrichWallet(store, {
       network: "eth",
@@ -697,18 +709,23 @@ describe("side and volume", () => {
     const byHash = new Map(result.records.map((record) => [record.txHash, record]));
 
     const r1 = byHash.get(buy)!;
-    const r1Out = r1.legs.find((leg) => leg.direction === "out")!;
-    expect(r1Out.usdValue).toBe(1000);
+    const r1In = r1.legs.find((leg) => leg.direction === "in")!;
+    expect(r1In.usdValue).toBe(1000);
+    expect(r1In.usdSource).toBe("swap_implied");
+    expect(r1.legs.find((leg) => leg.direction === "out")?.usdSource).toBe("stable");
     expect(r1.volumeUsd).toBe(1000);
     expect(r1.side).toBe("buy");
 
     const r2 = byHash.get(sell)!;
-    const r2In = r2.legs.find((leg) => leg.direction === "in")!;
-    expect(r2In.usdValue).toBe(2000);
+    const r2Out = r2.legs.find((leg) => leg.direction === "out")!;
+    expect(r2Out.usdValue).toBe(2000);
+    expect(r2Out.usdSource).toBe("swap_implied");
+    expect(r2.legs.find((leg) => leg.direction === "in")?.usdSource).toBe("series");
     expect(r2.volumeUsd).toBe(2000);
     expect(r2.side).toBe("sell");
 
-    const r3 = byHash.get(ambiguous)!;
+    const r3 = byHash.get(multiOut)!;
+    expect(r3.side).toBe("sell");
     expect(r3.legs.filter((leg) => leg.direction === "out").every((leg) => leg.usdValue === null)).toBe(true);
     expect(r3.volumeUsd).toBe(100);
     store.close();
@@ -847,7 +864,15 @@ describe("persistence", () => {
     const second = enrichWallet(store, options);
     expect(second.updatedTrades).toBe(0);
     expect(second.updatedLegs).toBe(0);
-    expect(second.records.map(renderTradeRecordLine)).toEqual(firstLines);
+    const stripUsdSource = (line: string) => {
+      const parsed = JSON.parse(line);
+      for (const leg of parsed.legs) delete leg.usdSource;
+      return parsed;
+    };
+    // Persisted derived USD becomes "provided" on the next pass; other fields stay identical.
+    expect(second.records.map(renderTradeRecordLine).map(stripUsdSource)).toEqual(
+      firstLines.map(stripUsdSource),
+    );
 
     const nativeLegs = store
       .listLegs("eth", WALLET)
@@ -857,7 +882,7 @@ describe("persistence", () => {
 
     // persisted derived trade fields
     const stored = new Map(store.listTrades("eth", WALLET).map((trade) => [trade.txHash, trade]));
-    expect(stored.get(swap)?.side).toBe("buy");
+    expect(stored.get(swap)?.side).toBe("sell");
     expect(stored.get(swap)?.volumeUsd).toBe(1000);
     expect(stored.get(swap)?.feeUsd).toBe(2);
     const rawPartial = store.db
@@ -895,7 +920,7 @@ describe("persistence", () => {
     expect(result.updatedLegs).toBe(0);
     const record = result.records[0]!;
     expect(record.action).toBe("swap");
-    expect(record.side).toBe("buy");
+    expect(record.side).toBe("sell");
     expect(record.volumeUsd).toBe(2000);
     expect(record.feeUsd).toBe(2);
     expect(record.method).toBe("0x771d503f");
@@ -941,6 +966,7 @@ describe("renderTradeRecordLine", () => {
       methodLabel: null,
       volumeUsd: 1,
       feeUsd: null,
+      flags: [],
       source: "etherscan",
     });
     expect(parsed.feeNative).toBe("1000000000000000");
@@ -952,6 +978,7 @@ describe("renderTradeRecordLine", () => {
       amountBaseUnits: "1000000",
       amountHuman: "1",
       usdValue: 1,
+      usdSource: "stable",
     });
 
     const plain = { ...record, feeNative: null };
@@ -1149,6 +1176,7 @@ describe("native retry merging", () => {
     });
     const r1 = run1.records[0]!;
     expect(r1.volumeUsd).toBe(2000);
+    expect(r1.legs.find((leg) => leg.token === null)?.usdSource).toBe("series");
     expect(run1.updatedLegs).toBe(2);
     expect(run1.updatedTrades).toBe(1);
     expect(store.listTrades("eth", WALLET)[0]?.volumeUsd).toBe(2000);
@@ -1173,8 +1201,10 @@ describe("native retry merging", () => {
     const nativeOut = r2.legs.find((leg) => leg.token === null && leg.direction === "out")!;
     expect(nativeIn.amountBaseUnits).toBe((500_000_000_000_000_000n).toString());
     expect(nativeIn.usdValue).toBe(1000);
+    expect(nativeIn.usdSource).toBe("series");
     expect(nativeOut.amountBaseUnits).toBe((2n * 10n ** 18n).toString());
     expect(nativeOut.usdValue).toBe(4000);
+    expect(nativeOut.usdSource).toBe("series");
     expect(r2.volumeUsd).toBe(4000);
     expect(run2.updatedLegs).toBe(2);
     expect(run2.updatedTrades).toBe(1);
@@ -1202,8 +1232,13 @@ describe("native retry merging", () => {
     const run3 = enrichWallet(store, { ...base, nativeTransfers: transfers2 });
     expect(run3.updatedTrades).toBe(0);
     expect(run3.updatedLegs).toBe(0);
-    expect(run3.records.map(renderTradeRecordLine)).toEqual(
-      run2.records.map(renderTradeRecordLine),
+    const stripUsdSource = (line: string) => {
+      const parsed = JSON.parse(line);
+      for (const leg of parsed.legs) delete leg.usdSource;
+      return parsed;
+    };
+    expect(run3.records.map(renderTradeRecordLine).map(stripUsdSource)).toEqual(
+      run2.records.map(renderTradeRecordLine).map(stripUsdSource),
     );
     store.close();
   });
@@ -1279,14 +1314,14 @@ describe("side precedence and ambiguity", () => {
     const derivedSell = seedTrade(store, 1, { side: "buy" });
     seedLeg(store, {
       txHash: derivedSell,
-      direction: "out",
+      direction: "in",
       token: WETH,
       symbol: "WETH",
       amountBaseUnits: 10n ** 18n,
     });
     seedLeg(store, {
       txHash: derivedSell,
-      direction: "in",
+      direction: "out",
       token: LONG,
       symbol: "LONG",
       amountBaseUnits: 100n,
@@ -1371,6 +1406,378 @@ describe("side precedence and ambiguity", () => {
     expect(record.action).toBe("swap");
     expect(record.side).toBeNull();
     expect(store.listTrades("eth", WALLET)[0]?.side).toBeNull();
+    store.close();
+  });
+});
+
+describe("deriveTradeSemantics", () => {
+  const leg = (
+    overrides: Partial<SemanticLegInput> &
+      Pick<SemanticLegInput, "direction" | "amountBaseUnits">,
+  ): SemanticLegInput => ({
+    token: LONG,
+    symbol: "LONG",
+    decimals: 18,
+    ...overrides,
+  });
+
+  test("empty legs are unknown with no flags", () => {
+    expect(deriveTradeSemantics("eth", [])).toEqual({
+      action: "unknown",
+      side: null,
+      flags: [],
+    });
+  });
+
+  test("standard wallet side semantics for quote vs non-quote swaps", () => {
+    const buy = deriveTradeSemantics("eth", [
+      leg({
+        direction: "out",
+        token: USDC,
+        symbol: "USDC",
+        decimals: 6,
+        amountBaseUnits: "1000000",
+      }),
+      leg({ direction: "in", amountBaseUnits: 10n ** 18n }),
+    ]);
+    expect(buy).toEqual({ action: "swap", side: "buy", flags: [] });
+
+    const sell = deriveTradeSemantics("eth", [
+      leg({ direction: "in", token: WETH, symbol: "WETH", amountBaseUnits: 10n ** 18n }),
+      leg({ direction: "out", amountBaseUnits: 10n ** 18n }),
+    ]);
+    expect(sell).toEqual({ action: "swap", side: "sell", flags: [] });
+
+    const quoteBothSides = deriveTradeSemantics("eth", [
+      leg({
+        direction: "in",
+        token: USDC,
+        symbol: "USDC",
+        decimals: 6,
+        amountBaseUnits: 1_000_000n,
+      }),
+      leg({ direction: "out", token: WETH, symbol: "WETH", amountBaseUnits: 10n ** 18n }),
+    ]);
+    expect(quoteBothSides.side).toBeNull();
+
+    const longBothSides = deriveTradeSemantics("eth", [
+      leg({ direction: "in", amountBaseUnits: 100n }),
+      leg({ direction: "out", token: LONG2, symbol: "LONG2", amountBaseUnits: 100n }),
+    ]);
+    expect(longBothSides.side).toBeNull();
+
+    const wrap = deriveTradeSemantics("eth", [
+      leg({ direction: "out", token: WETH, symbol: "WETH", amountBaseUnits: 10n ** 18n }),
+      leg({
+        direction: "in",
+        token: null,
+        symbol: "ETH",
+        amountBaseUnits: 10n ** 18n,
+      }),
+    ]);
+    expect(wrap).toEqual({ action: "wrap_unwrap", side: null, flags: [] });
+  });
+
+  test("dust, passive_inbound, and spam_airdrop flags", () => {
+    const solLamport = deriveTradeSemantics(
+      "solana",
+      [
+        leg({
+          direction: "in",
+          token: null,
+          symbol: null,
+          decimals: 9,
+          amountBaseUnits: 1n,
+        }),
+      ],
+      { method: null, feeNative: 5000n },
+    );
+    expect(solLamport.action).toBe("transfer_in");
+    expect(solLamport.flags).toEqual(["dust", "passive_inbound"]);
+
+    const tinyEvmNative = deriveTradeSemantics("eth", [
+      leg({
+        direction: "in",
+        token: null,
+        symbol: "ETH",
+        amountBaseUnits: 1n,
+      }),
+    ]);
+    expect(tinyEvmNative.flags).toEqual(["dust", "passive_inbound"]);
+
+    const suspiciousAirdrop = deriveTradeSemantics("eth", [
+      leg({
+        direction: "in",
+        symbol: "CLAIM https://free-aio.io",
+        amountBaseUnits: 10n ** 18n,
+      }),
+    ]);
+    expect(suspiciousAirdrop.action).toBe("transfer_in");
+    expect(suspiciousAirdrop.flags).toEqual(["passive_inbound", "spam_airdrop"]);
+
+    const plainInbound = deriveTradeSemantics("eth", [
+      leg({
+        direction: "in",
+        token: USDC,
+        symbol: "USDC",
+        decimals: 6,
+        amountBaseUnits: 1_000_000n,
+      }),
+    ]);
+    expect(plainInbound.flags).toEqual(["passive_inbound"]);
+
+    const paidInbound = deriveTradeSemantics(
+      "eth",
+      [
+        leg({
+          direction: "in",
+          token: USDC,
+          symbol: "USDC",
+          decimals: 6,
+          amountBaseUnits: 1_000_000n,
+        }),
+      ],
+      { method: null, feeNative: 21_000n },
+    );
+    expect(paidInbound.flags).toEqual([]);
+
+    const methodInbound = deriveTradeSemantics(
+      "eth",
+      [
+        leg({
+          direction: "in",
+          token: USDC,
+          symbol: "USDC",
+          decimals: 6,
+          amountBaseUnits: 1_000_000n,
+        }),
+      ],
+      { method: "0x12345678", feeNative: null },
+    );
+    expect(methodInbound.flags).toEqual([]);
+  });
+});
+
+describe("semantic flags through enrichment", () => {
+  test("attaches dust, passive_inbound, and spam_airdrop to enriched records", () => {
+    const store = Store.open(":memory:");
+    const airdrop = seedTrade(store, 1);
+    seedLeg(store, {
+      txHash: airdrop,
+      direction: "in",
+      token: LONG,
+      symbol: "https://claim-airdrop.io",
+      amountBaseUnits: 10n ** 18n,
+    });
+    const tiny = seedTrade(store, 2);
+    seedLeg(store, {
+      txHash: tiny,
+      direction: "in",
+      token: LONG,
+      symbol: "LONG",
+      amountBaseUnits: 1n,
+    });
+    const plain = seedTrade(store, 3);
+    seedLeg(store, {
+      txHash: plain,
+      direction: "in",
+      token: USDC,
+      symbol: "USDC",
+      decimals: 6,
+      amountBaseUnits: 1_000_000n,
+    });
+    const paid = seedTrade(store, 4, { feeNative: 21_000n });
+    seedLeg(store, {
+      txHash: paid,
+      direction: "in",
+      token: USDC,
+      symbol: "USDC",
+      decimals: 6,
+      amountBaseUnits: 1_000_000n,
+    });
+
+    const result = enrichWallet(store, {
+      network: "eth",
+      wallet: WALLET,
+      sinceSec: 0,
+      untilSec: 2000,
+    });
+    const byHash = new Map(result.records.map((record) => [record.txHash, record]));
+    expect(byHash.get(airdrop)?.action).toBe("transfer_in");
+    expect(byHash.get(airdrop)?.flags).toEqual(["passive_inbound", "spam_airdrop"]);
+    expect(byHash.get(tiny)?.flags).toEqual(["dust", "passive_inbound"]);
+    expect(byHash.get(plain)?.flags).toEqual(["passive_inbound"]);
+    expect(byHash.get(paid)?.flags).toEqual([]);
+    store.close();
+  });
+});
+
+describe("USD provenance", () => {
+  test("records provided, stable, series, swap_implied, and null sources", () => {
+    const store = Store.open(":memory:");
+    const swap = seedTrade(store, 1);
+    seedLeg(store, {
+      txHash: swap,
+      direction: "out",
+      token: WETH,
+      symbol: "WETH",
+      amountBaseUnits: 10n ** 18n,
+    });
+    seedLeg(store, {
+      txHash: swap,
+      direction: "in",
+      token: LONG,
+      symbol: "LONG",
+      amountBaseUnits: 100n,
+    });
+
+    const stableSwap = seedTrade(store, 2);
+    seedLeg(store, {
+      txHash: stableSwap,
+      direction: "out",
+      token: USDC,
+      symbol: "USDC",
+      decimals: 6,
+      amountBaseUnits: 1_000_000n,
+    });
+    seedLeg(store, {
+      txHash: stableSwap,
+      direction: "in",
+      token: LONG2,
+      symbol: "LONG2",
+      amountBaseUnits: 100n,
+    });
+
+    const unpriced = seedTrade(store, 3);
+    seedLeg(store, {
+      txHash: unpriced,
+      direction: "out",
+      token: LONG,
+      symbol: "LONG",
+      amountBaseUnits: 100n,
+    });
+
+    const zeroDecimals = seedTrade(store, 4);
+    seedLeg(store, {
+      txHash: zeroDecimals,
+      direction: "in",
+      token: USDC,
+      symbol: "USDC",
+      decimals: 0,
+      amountBaseUnits: 1_000_000n,
+    });
+
+    const providedStable = seedTrade(store, 5);
+    seedLeg(store, {
+      txHash: providedStable,
+      direction: "in",
+      token: USDC,
+      symbol: "USDC",
+      decimals: 6,
+      amountBaseUnits: 1_000_000n,
+      usdValue: 99,
+    });
+
+    const providedSeries = seedTrade(store, 6);
+    seedLeg(store, {
+      txHash: providedSeries,
+      direction: "in",
+      token: WETH,
+      symbol: "WETH",
+      amountBaseUnits: 10n ** 18n,
+      usdValue: 777,
+    });
+
+    const result = enrichWallet(store, {
+      network: "eth",
+      wallet: WALLET,
+      sinceSec: 0,
+      untilSec: 2000,
+      prices: fakePrices({ ETH: 2000 }),
+    });
+    const byHash = new Map(result.records.map((record) => [record.txHash, record]));
+
+    const r1 = byHash.get(swap)!;
+    const r1Weth = r1.legs.find((leg) => leg.token === WETH)!;
+    const r1Long = r1.legs.find((leg) => leg.token === LONG)!;
+    expect(r1Weth.usdValue).toBe(2000);
+    expect(r1Weth.usdSource).toBe("series");
+    expect(r1Long.usdValue).toBe(2000);
+    expect(r1Long.usdSource).toBe("swap_implied");
+
+    const r2 = byHash.get(stableSwap)!;
+    const r2Usdc = r2.legs.find((leg) => leg.token === USDC)!;
+    const r2Long = r2.legs.find((leg) => leg.token === LONG2)!;
+    expect(r2Usdc.usdValue).toBe(1);
+    expect(r2Usdc.usdSource).toBe("stable");
+    expect(r2Long.usdValue).toBe(1);
+    expect(r2Long.usdSource).toBe("swap_implied");
+
+    const r3 = byHash.get(unpriced)!;
+    expect(r3.legs[0]?.usdValue).toBeNull();
+    expect(r3.legs[0]?.usdSource).toBeNull();
+
+    const r4 = byHash.get(zeroDecimals)!;
+    expect(r4.legs[0]?.usdValue).toBeNull();
+    expect(r4.legs[0]?.usdSource).toBeNull();
+
+    const r5 = byHash.get(providedStable)!;
+    expect(r5.legs[0]?.usdValue).toBe(99);
+    expect(r5.legs[0]?.usdSource).toBe("provided");
+
+    const r6 = byHash.get(providedSeries)!;
+    expect(r6.legs[0]?.usdValue).toBe(777);
+    expect(r6.legs[0]?.usdSource).toBe("provided");
+    store.close();
+  });
+});
+
+describe("native replacement provenance", () => {
+  test("resets a replaced native leg's provided USD and recomputes provenance", () => {
+    const store = Store.open(":memory:");
+    const hash = seedTrade(store, 1);
+    seedLeg(store, {
+      txHash: hash,
+      direction: "in",
+      token: USDC,
+      symbol: "USDC",
+      decimals: 6,
+      amountBaseUnits: 1_000_000_000n,
+    });
+    seedLeg(store, {
+      txHash: hash,
+      direction: "out",
+      token: null,
+      symbol: "ETH",
+      amountBaseUnits: 10n ** 18n,
+      usdValue: 50,
+    });
+
+    const result = enrichWallet(store, {
+      network: "eth",
+      wallet: WALLET,
+      sinceSec: 0,
+      untilSec: 2000,
+      prices: fakePrices({ ETH: 2000 }),
+      nativeTransfers: [
+        nativeTransfer({
+          txHash: hash,
+          from: WALLET,
+          to: OTHER,
+          valueBaseUnits: 2n * 10n ** 18n,
+        }),
+      ],
+    });
+    const nativeOut = result.records[0]!.legs.find(
+      (leg) => leg.token === null && leg.direction === "out",
+    )!;
+    expect(nativeOut.amountBaseUnits).toBe((2n * 10n ** 18n).toString());
+    expect(nativeOut.usdValue).toBe(4000);
+    expect(nativeOut.usdSource).toBe("series");
+    const stored = store
+      .listLegs("eth", WALLET)
+      .find((leg) => leg.txHash === hash && leg.token === null && leg.direction === "out");
+    expect(stored?.usdValue).toBe(4000);
     store.close();
   });
 });

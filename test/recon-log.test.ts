@@ -160,6 +160,9 @@ describe("renderWalletLog", () => {
     expect(first).toContain("交易笔数: 3");
     expect(first).toContain("代币移动笔数: 3");
     expect(first).toContain("配对: 1 / 部分: 1 / 未知: 1");
+    expect(first).toContain(
+      "动作统计: 买入 0 / 卖出 1 / 兑换 0 / 转入 1 / 转出 0 / 包装 0 / 交易 1",
+    );
     expect(first).toContain("有USD估值笔数: 2");
     expect(first).toContain("分类结论: bot confidence 0.87");
     expect(first).toContain("  - 间隔高度规律");
@@ -172,14 +175,15 @@ describe("renderWalletLog", () => {
     expect(tradeLines).toHaveLength(3);
 
     expect(tradeLines[0]).toBe(
-      `[2023-11-14 22:13:20.000 UTC] [成交] eth 0x5b43...efd1 | tx=${tx(1)} | block=100 | method=swapExactTokensForTokens | side=sell | pairing=paired | in token=0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2 amount=0.001 usd=- ; out token=USDC amount=1.5 usd=1.50 | fee=21000000000000/0.42 | source=blockscout`,
+      `[2023-11-14 22:13:20.000 UTC] [卖出] eth 0x5b43...efd1 | tx=${tx(1)} | block=100 | method=swapExactTokensForTokens | side=sell | pairing=paired | in token=0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2 amount=0.001 usd=- ; out token=USDC amount=1.5 usd=1.50 | fee=21000000000000/0.42 | source=blockscout`,
     );
     expect(tradeLines[1]).toBe(
-      `[2023-11-14 22:13:21.000 UTC] [成交] eth 0x5b43...efd1 | tx=${tx(2)} | block=101 | method=- | side=buy | pairing=partial | in token=native amount=2 usd=- | fee=-/- | source=blockscout`,
+      `[2023-11-14 22:13:21.000 UTC] [转入] eth 0x5b43...efd1 | tx=${tx(2)} | block=101 | method=- | side=buy | pairing=partial | in token=native amount=2 usd=- | fee=-/- | source=blockscout | flags=passive_inbound`,
     );
     expect(tradeLines[2]).toBe(
       `[2023-11-14 22:13:22.000 UTC] [交易] eth 0x5b43...efd1 | tx=${tx(3)} | block=102 | method=transfer | side=buy | pairing=unknown | legs=- | fee=-/- | source=geckoterminal`,
     );
+    expect(first).not.toContain("[成交]");
     store.close();
   });
 
@@ -194,11 +198,159 @@ describe("renderWalletLog", () => {
     expect(text).toContain("交易笔数: 0");
     expect(text).toContain("代币移动笔数: 0");
     expect(text).toContain("配对: 0 / 部分: 0 / 未知: 0");
+    expect(text).toContain(
+      "动作统计: 买入 0 / 卖出 0 / 兑换 0 / 转入 0 / 转出 0 / 包装 0 / 交易 0",
+    );
     expect(text).toContain("时间范围: -");
-    expect(text).toContain("数据源: DEX-reverse (GeckoTerminal + Blockscout/public RPC)");
+    expect(text).toContain(
+      "数据源: DEX-reverse recon store (etherscan/blockscout/routescan/solana/rpc)",
+    );
     const lines = text.trimEnd().split("\n");
     const streamIndex = lines.indexOf("【逐笔交易流水】");
     expect(lines.slice(streamIndex + 2)).toHaveLength(0);
+    store.close();
+  });
+
+  test("renders buy/wrap labels and dust/inbound spam flags deterministically", () => {
+    const store = Store.open(":memory:");
+    // Suspicious dust inbound airdrop.
+    store.upsertTrade({
+      network: "eth",
+      wallet: WALLET,
+      txHash: tx(10),
+      blockNumber: 110,
+      blockTimestamp: 1_700_000_010,
+      source: "blockscout",
+      method: null,
+      feeNative: null,
+      side: null,
+    });
+    store.upsertLeg({
+      network: "eth",
+      wallet: WALLET,
+      txHash: tx(10),
+      direction: "in",
+      token: "0x1111111111111111111111111111111111111111" as TokenAddress,
+      symbol: "CLAIM https://free-aio.io",
+      decimals: 18,
+      amountBaseUnits: 1n,
+      usdValue: null,
+    });
+    // Non-suspicious inbound: passive but not spam.
+    store.upsertTrade({
+      network: "eth",
+      wallet: WALLET,
+      txHash: tx(11),
+      blockNumber: 111,
+      blockTimestamp: 1_700_000_011,
+      source: "blockscout",
+      method: null,
+      feeNative: null,
+      side: null,
+    });
+    store.upsertLeg({
+      network: "eth",
+      wallet: WALLET,
+      txHash: tx(11),
+      direction: "in",
+      token: USDC,
+      symbol: "USDC",
+      decimals: 6,
+      amountBaseUnits: 1_000_000n,
+      usdValue: null,
+    });
+    // Buy: quote out, long-tail in.
+    store.upsertTrade({
+      network: "eth",
+      wallet: WALLET,
+      txHash: tx(12),
+      blockNumber: 112,
+      blockTimestamp: 1_700_000_012,
+      source: "blockscout",
+      method: "swap",
+      feeNative: 21_000_000_000_000n,
+      side: null,
+    });
+    store.upsertLeg({
+      network: "eth",
+      wallet: WALLET,
+      txHash: tx(12),
+      direction: "out",
+      token: WETH,
+      symbol: "WETH",
+      decimals: 18,
+      amountBaseUnits: 500_000_000_000_000_000n,
+      usdValue: null,
+    });
+    store.upsertLeg({
+      network: "eth",
+      wallet: WALLET,
+      txHash: tx(12),
+      direction: "in",
+      token: "0x2222222222222222222222222222222222222222" as TokenAddress,
+      symbol: "LONG",
+      decimals: 18,
+      amountBaseUnits: 10n ** 18n,
+      usdValue: null,
+    });
+    // Wrap: WETH to native ETH.
+    store.upsertTrade({
+      network: "eth",
+      wallet: WALLET,
+      txHash: tx(13),
+      blockNumber: 113,
+      blockTimestamp: 1_700_000_013,
+      source: "blockscout",
+      method: "withdraw",
+      feeNative: 21_000_000_000_000n,
+      side: null,
+    });
+    store.upsertLeg({
+      network: "eth",
+      wallet: WALLET,
+      txHash: tx(13),
+      direction: "in",
+      token: null,
+      symbol: "ETH",
+      decimals: 18,
+      amountBaseUnits: 10n ** 18n,
+      usdValue: null,
+    });
+    store.upsertLeg({
+      network: "eth",
+      wallet: WALLET,
+      txHash: tx(13),
+      direction: "out",
+      token: WETH,
+      symbol: "WETH",
+      decimals: 18,
+      amountBaseUnits: 10n ** 18n,
+      usdValue: null,
+    });
+
+    const meta = {
+      sinceSec: 1_699_000_000,
+      untilSec: 1_700_100_000,
+      generatedAtSec: 1_700_000_500,
+      source: "test-source",
+    };
+    const first = renderWalletLog(store, "eth", WALLET, meta);
+    expect(renderWalletLog(store, "eth", WALLET, meta)).toBe(first);
+
+    const lines = first.trimEnd().split("\n");
+    const lineFor = (hash: TxHash) => lines.find((line) => line.includes(`tx=${hash}`))!;
+    expect(lineFor(tx(10))).toContain("[转入]");
+    expect(lineFor(tx(10))).toContain("flags=dust,passive_inbound,spam_airdrop");
+    expect(lineFor(tx(11))).toContain("[转入]");
+    expect(lineFor(tx(11))).toContain("flags=passive_inbound");
+    expect(lineFor(tx(11))).not.toContain("spam_airdrop");
+    expect(lineFor(tx(12))).toContain("[买入]");
+    expect(lineFor(tx(12))).not.toContain("flags=");
+    expect(lineFor(tx(13))).toContain("[包装/解包]");
+    expect(lineFor(tx(13))).toContain("token=ETH");
+    expect(first).toContain(
+      "动作统计: 买入 1 / 卖出 0 / 兑换 0 / 转入 2 / 转出 0 / 包装 1 / 交易 0",
+    );
     store.close();
   });
 });

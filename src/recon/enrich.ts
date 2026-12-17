@@ -6,6 +6,10 @@
  * moved a token, USD values are derived only from governed prices, stable
  * constants, or the opposing leg of a swap, and only null/derived fields are
  * written back to the store.
+ *
+ * Each enriched leg records where its USD value came from (`usdSource`), and
+ * each record carries semantic flags (`dust`, `passive_inbound`,
+ * `spam_airdrop`) derived by `deriveTradeSemantics`.
  */
 import { Database } from "bun:sqlite";
 import { existsSync, readFileSync } from "node:fs";
@@ -60,6 +64,8 @@ export interface EnrichOptions {
   persist?: boolean;
 }
 
+export type UsdSource = "provided" | "stable" | "series" | "swap_implied" | null;
+
 export interface EnrichedLeg {
   direction: "in" | "out";
   token: TokenAddress | null;
@@ -68,7 +74,25 @@ export interface EnrichedLeg {
   amountBaseUnits: string;
   amountHuman: string;
   usdValue: number | null;
+  usdSource: UsdSource;
 }
+
+export interface SemanticLegInput {
+  direction: "in" | "out";
+  token: TokenAddress | null;
+  symbol: string | null;
+  decimals: number;
+  amountBaseUnits: bigint | string;
+}
+
+export type TradeAction =
+  | "swap"
+  | "transfer_in"
+  | "transfer_out"
+  | "wrap_unwrap"
+  | "unknown";
+
+export type TradeFlag = "dust" | "passive_inbound" | "spam_airdrop";
 
 export interface EnrichedTradeRecord {
   network: Network;
@@ -77,7 +101,7 @@ export interface EnrichedTradeRecord {
   blockNumber: number;
   blockTimestamp: number;
   isoTime: string;
-  action: "swap" | "transfer_in" | "transfer_out" | "unknown" | "wrap_unwrap";
+  action: TradeAction;
   side: "buy" | "sell" | null;
   pairing: Pairing;
   method: string | null;
@@ -86,6 +110,7 @@ export interface EnrichedTradeRecord {
   feeNative: bigint | null;
   feeUsd: number | null;
   legs: EnrichedLeg[];
+  flags: TradeFlag[];
   source: SourceId;
 }
 
@@ -269,6 +294,92 @@ const QUOTE_ASSETS: Record<string, true> = {
   SOL: true,
   BTC: true,
 };
+
+const SUSPICIOUS_SYMBOL = /https?:\/\/|www\.|\.com|\.io|\.in|verify|claim|eligible|airdrop|t\.me\//i;
+const DUST_HUMAN_LIMIT = 1e-6;
+
+function isDustLeg(leg: SemanticLegInput): boolean {
+  let amount: bigint;
+  try {
+    amount =
+      typeof leg.amountBaseUnits === "bigint"
+        ? leg.amountBaseUnits
+        : BigInt(leg.amountBaseUnits);
+  } catch {
+    return false;
+  }
+  const human = Number(formatHumanAmount(amount, leg.decimals));
+  return Number.isFinite(human) && human <= DUST_HUMAN_LIMIT;
+}
+
+/**
+ * Pure trade semantics shared by enrichment and log rendering.
+ *
+ * Side uses standard wallet semantics with legs' `in` = wallet received and
+ * `out` = wallet sent:
+ * - quote (stable or native/wrapped major) out + non-quote in => buy
+ * - quote in + non-quote out => sell
+ * - both or neither => null; wrap/unwrap and non-swaps => null.
+ */
+export function deriveTradeSemantics(
+  network: Network,
+  legs: SemanticLegInput[],
+  context?: { method?: string | null; feeNative?: bigint | null },
+): { action: TradeAction; side: "buy" | "sell" | null; flags: TradeFlag[] } {
+  const hasIn = legs.some((leg) => leg.direction === "in");
+  const hasOut = legs.some((leg) => leg.direction === "out");
+  const categories = legs.map((leg) => legCategory(network, leg));
+  const firstCategory = categories[0];
+  const sameUnderlying =
+    hasIn &&
+    hasOut &&
+    firstCategory !== undefined &&
+    firstCategory !== null &&
+    firstCategory !== "STABLE" &&
+    categories.every((category) => category === firstCategory);
+  let action: TradeAction;
+  if (hasIn && hasOut) action = sameUnderlying ? "wrap_unwrap" : "swap";
+  else if (hasIn) action = "transfer_in";
+  else if (hasOut) action = "transfer_out";
+  else action = "unknown";
+
+  let side: "buy" | "sell" | null = null;
+  if (action === "swap" && legs.every((leg) => leg.decimals > 0)) {
+    const isQuote = (leg: SemanticLegInput): boolean => {
+      if (isStableToken(network, leg.token)) return true;
+      const asset = canonicalAsset(network, { token: leg.token, symbol: leg.symbol });
+      return asset !== null && QUOTE_ASSETS[asset] === true;
+    };
+    const inLegs = legs.filter((leg) => leg.direction === "in");
+    const outLegs = legs.filter((leg) => leg.direction === "out");
+    const inQuote = inLegs.some(isQuote);
+    const outQuote = outLegs.some(isQuote);
+    const inNonQuote = inLegs.some((leg) => !isQuote(leg));
+    const outNonQuote = outLegs.some((leg) => !isQuote(leg));
+    if (outQuote && inNonQuote && !(inQuote && outNonQuote)) side = "buy";
+    else if (inQuote && outNonQuote && !(outQuote && inNonQuote)) side = "sell";
+  }
+
+  const flags: TradeFlag[] = [];
+  if (legs.length > 0 && legs.every(isDustLeg)) flags.push("dust");
+  const method = context?.method ?? null;
+  const feeNative = context?.feeNative ?? null;
+  const passiveInbound =
+    action === "transfer_in" &&
+    (method === null || method === "") &&
+    (network === "solana" || feeNative === null);
+  if (passiveInbound) {
+    flags.push("passive_inbound");
+    if (
+      legs.some(
+        (leg) => leg.symbol !== null && SUSPICIOUS_SYMBOL.test(leg.symbol),
+      )
+    ) {
+      flags.push("spam_airdrop");
+    }
+  }
+  return { action, side, flags };
+}
 
 const ZERO_WIDTH_AND_CONTROL = /[\u0000-\u001F\u007F\u200B-\u200D\uFEFF]/g;
 const SELECTOR = /^0x[0-9a-fA-F]{8}$/;
@@ -478,6 +589,7 @@ interface WorkLeg {
   decimals: number;
   amountBaseUnits: bigint;
   usdValue: number | null;
+  usdSource: UsdSource;
   originalUsd: number | null;
   addedNative: boolean;
   replacedNative: boolean;
@@ -491,6 +603,7 @@ function toWorkLeg(leg: LegRow): WorkLeg {
     decimals: leg.decimals,
     amountBaseUnits: leg.amountBaseUnits,
     usdValue: leg.usdValue,
+    usdSource: leg.usdValue !== null ? "provided" : null,
     originalUsd: leg.usdValue,
     addedNative: false,
     replacedNative: false,
@@ -543,6 +656,7 @@ function toEnrichedLeg(leg: WorkLeg): EnrichedLeg {
     amountBaseUnits: leg.amountBaseUnits.toString(),
     amountHuman: formatHumanAmount(leg.amountBaseUnits, leg.decimals),
     usdValue: leg.usdValue,
+    usdSource: leg.usdSource,
   };
 }
 
@@ -599,6 +713,7 @@ function enrichOneTrade(
               existing.symbol = native.symbol;
               existing.decimals = native.decimals;
               existing.usdValue = null;
+              existing.usdSource = null;
               existing.originalUsd = null;
               existing.replacedNative = true;
               nativeChanged = true;
@@ -612,6 +727,7 @@ function enrichOneTrade(
             decimals: native.decimals,
             amountBaseUnits: sum,
             usdValue: null,
+            usdSource: null,
             originalUsd: null,
             addedNative: true,
             replacedNative: false,
@@ -624,20 +740,12 @@ function enrichOneTrade(
   const hasIn = legs.some((leg) => leg.direction === "in");
   const hasOut = legs.some((leg) => leg.direction === "out");
   const pairing: Pairing = hasIn && hasOut ? "paired" : hasIn || hasOut ? "partial" : "unknown";
-  const categories = legs.map((leg) => legCategory(network, leg));
-  const firstCategory = categories[0];
-  const sameUnderlying =
-    hasIn &&
-    hasOut &&
-    firstCategory !== undefined &&
-    firstCategory !== null &&
-    firstCategory !== "STABLE" &&
-    categories.every((category) => category === firstCategory);
-  let action: EnrichedTradeRecord["action"];
-  if (hasIn && hasOut) action = sameUnderlying ? "wrap_unwrap" : "swap";
-  else if (hasIn) action = "transfer_in";
-  else if (hasOut) action = "transfer_out";
-  else action = "unknown";
+  const semantics = deriveTradeSemantics(network, legs, {
+    method: trade.method,
+    feeNative: trade.feeNative,
+  });
+  const action = semantics.action;
+  const flags = semantics.flags;
 
   // Fill only null leg USD values.
   for (const leg of legs) {
@@ -645,7 +753,10 @@ function enrichOneTrade(
     if (leg.decimals <= 0) continue;
     const human = Number(formatHumanAmount(leg.amountBaseUnits, leg.decimals));
     if (isStableToken(network, leg.token)) {
-      if (Number.isFinite(human)) leg.usdValue = human;
+      if (Number.isFinite(human)) {
+        leg.usdValue = human;
+        leg.usdSource = "stable";
+      }
       continue;
     }
     const asset = canonicalAsset(network, { token: leg.token, symbol: leg.symbol });
@@ -653,7 +764,10 @@ function enrichOneTrade(
     const price = lookupPrice(options.prices, asset, trade.blockTimestamp, maxAgeSec);
     if (price === null) continue;
     const usd = human * price;
-    if (Number.isFinite(usd)) leg.usdValue = usd;
+    if (Number.isFinite(usd)) {
+      leg.usdValue = usd;
+      leg.usdSource = "series";
+    }
   }
 
   // Propagate a known swap side's total to a single unpriced leg on the other side.
@@ -669,6 +783,7 @@ function enrichOneTrade(
       outTotals.legs[0]!.usdValue === null
     ) {
       outTotals.legs[0]!.usdValue = inTotals.sum;
+      outTotals.legs[0]!.usdSource = "swap_implied";
     } else if (
       outTotals.allPriced &&
       outTotals.sum !== null &&
@@ -678,6 +793,7 @@ function enrichOneTrade(
       inTotals.legs[0]!.usdValue === null
     ) {
       inTotals.legs[0]!.usdValue = outTotals.sum;
+      inTotals.legs[0]!.usdSource = "swap_implied";
     }
   }
 
@@ -700,23 +816,8 @@ function enrichOneTrade(
     replaceVolume = true;
   }
 
-  // Side: only for swaps, quote vs non-quote. A pre-existing source side
-  // wins; both quote conditions true means the direction is ambiguous.
-  let derivedSide: "buy" | "sell" | null = null;
-  if (action === "swap" && legs.every((leg) => leg.decimals > 0)) {
-    const isQuote = (leg: WorkLeg): boolean => {
-      if (isStableToken(network, leg.token)) return true;
-      const asset = canonicalAsset(network, { token: leg.token, symbol: leg.symbol });
-      return asset !== null && QUOTE_ASSETS[asset] === true;
-    };
-    const inQuote = inTotals.legs.some(isQuote);
-    const outQuote = outTotals.legs.some(isQuote);
-    const inNonQuote = inTotals.legs.some((leg) => !isQuote(leg));
-    const outNonQuote = outTotals.legs.some((leg) => !isQuote(leg));
-    if (inQuote && outNonQuote && !(outQuote && inNonQuote)) derivedSide = "buy";
-    else if (outQuote && inNonQuote && !(inQuote && outNonQuote)) derivedSide = "sell";
-  }
-  const side: "buy" | "sell" | null = trade.side ?? derivedSide;
+  // A pre-existing source-provided side wins over the derived semantics.
+  const side: "buy" | "sell" | null = trade.side ?? semantics.side;
   // Fee USD from the native asset price when the source did not provide one.
   let feeUsd: number | null = trade.feeUsd;
   if (feeUsd === null && trade.feeNative !== null) {
@@ -784,6 +885,7 @@ function enrichOneTrade(
     feeNative: trade.feeNative,
     feeUsd,
     legs: legs.map(toEnrichedLeg),
+    flags,
     source: trade.source,
   };
 
