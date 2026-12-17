@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { parseAddress, parseTxHash } from "../src/domain/ids";
 import type { SourceId, TokenAddress, TxHash } from "../src/domain/types";
 import { Store } from "../src/store/store";
+import type { ReceiptEvidenceRecord } from "../src/recon/receipt-evidence";
 import type {
   NativeTransfer,
   PriceLookup,
@@ -1778,6 +1779,299 @@ describe("native replacement provenance", () => {
       .listLegs("eth", WALLET)
       .find((leg) => leg.txHash === hash && leg.token === null && leg.direction === "out");
     expect(stored?.usdValue).toBe(4000);
+    store.close();
+  });
+});
+
+function swapEvidence(
+  overrides: Partial<ReceiptEvidenceRecord> = {},
+): ReceiptEvidenceRecord {
+  const base: ReceiptEvidenceRecord = {
+    network: "eth",
+    txHash: tx(1),
+    blockNumber: 101,
+    wallet: WALLET,
+    walletResolution: "explicit",
+    action: "swap",
+    status: "success",
+    legs: [
+      { direction: "in", token: LONG, amountBaseUnits: (5n * 10n ** 18n).toString() },
+      { direction: "out", token: USDC, amountBaseUnits: "10000000" },
+    ],
+    transfers: [],
+    swaps: [],
+    exchangeRate: {
+      inToken: LONG,
+      outToken: USDC,
+      inAmountHuman: "5",
+      outAmountHuman: "10",
+      outPerIn: 2,
+      usdPerIn: 2,
+      usdPerOut: null,
+    },
+    source: "receipt",
+    confidence: 0.9,
+  };
+  return { ...base, ...overrides };
+}
+
+describe("receipt evidence fallback", () => {
+  test("fills missing leg USD from persisted same-tx receipt evidence", () => {
+    const store = Store.open(":memory:");
+    const hash = seedTrade(store, 1);
+    seedLeg(store, {
+      txHash: hash,
+      direction: "in",
+      token: LONG,
+      symbol: "LONG",
+      amountBaseUnits: 5n * 10n ** 18n,
+    });
+    store.upsertSwapEvidence(swapEvidence({ txHash: hash }));
+
+    const off = enrichWallet(store, {
+      network: "eth",
+      wallet: WALLET,
+      sinceSec: 0,
+      untilSec: 2000,
+      prices: fakePrices({}),
+      persist: false,
+    });
+    expect(off.records[0]?.legs[0]?.usdValue).toBeNull();
+    expect("receiptEvidence" in off.records[0]!).toBe(false);
+
+    const on = enrichWallet(store, {
+      network: "eth",
+      wallet: WALLET,
+      sinceSec: 0,
+      untilSec: 2000,
+      prices: fakePrices({}),
+      receiptEvidence: true,
+    });
+    const record = on.records[0]!;
+    expect(record.legs[0]?.usdValue).toBe(10);
+    expect(record.legs[0]?.usdSource).toBe("receipt_evidence");
+    expect(record.receiptEvidence).toEqual({
+      status: "filled",
+      filledLegs: 1,
+      reason: null,
+    });
+    expect(record.volumeUsd).toBe(10);
+    expect(store.listLegs("eth", WALLET)[0]?.usdValue).toBe(10);
+    store.close();
+  });
+
+  test("matches a native leg against the zero address identity", () => {
+    const store = Store.open(":memory:");
+    const hash = seedTrade(store, 1);
+    seedLeg(store, {
+      txHash: hash,
+      direction: "in",
+      token: null,
+      symbol: "ETH",
+      decimals: 18,
+      amountBaseUnits: 10n ** 18n,
+    });
+    const zero = "0x0000000000000000000000000000000000000000";
+    store.upsertSwapEvidence(
+      swapEvidence({
+        txHash: hash,
+        legs: [
+          { direction: "in", token: zero, amountBaseUnits: (10n ** 18n).toString() },
+          { direction: "out", token: USDC, amountBaseUnits: "2000000000" },
+        ],
+        exchangeRate: {
+          inToken: zero,
+          outToken: USDC,
+          inAmountHuman: "1",
+          outAmountHuman: "2000",
+          outPerIn: 2000,
+          usdPerIn: 2000,
+          usdPerOut: null,
+        },
+      }),
+    );
+
+    const result = enrichWallet(store, {
+      network: "eth",
+      wallet: WALLET,
+      sinceSec: 0,
+      untilSec: 2000,
+      prices: fakePrices({}),
+      receiptEvidence: true,
+    });
+    expect(result.records[0]?.legs[0]?.usdValue).toBe(2000);
+    expect(result.records[0]?.legs[0]?.usdSource).toBe("receipt_evidence");
+    store.close();
+  });
+
+  test("never overwrites authoritative USD from normal enrichment", () => {
+    const store = Store.open(":memory:");
+    const hash = seedTrade(store, 1);
+    seedLeg(store, {
+      txHash: hash,
+      direction: "in",
+      token: WETH,
+      symbol: "WETH",
+      amountBaseUnits: 500_000_000_000_000_000n,
+    });
+    store.upsertSwapEvidence(
+      swapEvidence({
+        txHash: hash,
+        legs: [
+          {
+            direction: "in",
+            token: WETH,
+            amountBaseUnits: 500_000_000_000_000_000n.toString(),
+          },
+          { direction: "out", token: USDC, amountBaseUnits: "1500000000" },
+        ],
+        exchangeRate: {
+          inToken: WETH,
+          outToken: USDC,
+          inAmountHuman: "0.5",
+          outAmountHuman: "1500",
+          outPerIn: 3000,
+          usdPerIn: 3000,
+          usdPerOut: null,
+        },
+      }),
+    );
+
+    const result = enrichWallet(store, {
+      network: "eth",
+      wallet: WALLET,
+      sinceSec: 0,
+      untilSec: 2000,
+      prices: fakePrices({ ETH: 2000 }),
+      receiptEvidence: true,
+    });
+    const record = result.records[0]!;
+    expect(record.legs[0]?.usdValue).toBe(1000);
+    expect(record.legs[0]?.usdSource).toBe("series");
+    expect(record.receiptEvidence).toEqual({
+      status: "not_filled",
+      filledLegs: 0,
+      reason: "usd_already_present",
+    });
+    store.close();
+  });
+
+  test("leaves USD null with a reason on token, amount, decimals, or shape mismatch", () => {
+    const cases: Array<{
+      name: string;
+      tradeDecimals?: number;
+      evidence: Partial<ReceiptEvidenceRecord>;
+      reason: string;
+    }> = [
+      {
+        name: "token",
+        evidence: {
+          legs: [
+            { direction: "in", token: LONG2, amountBaseUnits: (5n * 10n ** 18n).toString() },
+            { direction: "out", token: USDC, amountBaseUnits: "10000000" },
+          ],
+          exchangeRate: {
+            inToken: LONG2,
+            outToken: USDC,
+            inAmountHuman: "5",
+            outAmountHuman: "10",
+            outPerIn: 2,
+            usdPerIn: 2,
+            usdPerOut: null,
+          },
+        },
+        reason: "token_mismatch",
+      },
+      {
+        name: "amount",
+        evidence: {
+          legs: [
+            { direction: "in", token: LONG, amountBaseUnits: (6n * 10n ** 18n).toString() },
+            { direction: "out", token: USDC, amountBaseUnits: "10000000" },
+          ],
+        },
+        reason: "amount_mismatch",
+      },
+      {
+        name: "decimals",
+        tradeDecimals: 6,
+        evidence: {},
+        reason: "decimals_mismatch",
+      },
+      {
+        name: "ambiguous",
+        evidence: {
+          legs: [
+            { direction: "in", token: LONG, amountBaseUnits: (5n * 10n ** 18n).toString() },
+            { direction: "out", token: USDC, amountBaseUnits: "10000000" },
+            { direction: "out", token: WETH, amountBaseUnits: "1000000000000000" },
+          ],
+        },
+        reason: "evidence_ambiguous",
+      },
+    ];
+
+    for (const testCase of cases) {
+      const store = Store.open(":memory:");
+      const hash = seedTrade(store, 1);
+      seedLeg(store, {
+        txHash: hash,
+        direction: "in",
+        token: LONG,
+        symbol: "LONG",
+        decimals: testCase.tradeDecimals ?? 18,
+        amountBaseUnits: 5n * 10n ** 18n,
+      });
+      store.upsertSwapEvidence(swapEvidence({ txHash: hash, ...testCase.evidence }));
+
+      const result = enrichWallet(store, {
+        network: "eth",
+        wallet: WALLET,
+        sinceSec: 0,
+        untilSec: 2000,
+        prices: fakePrices({}),
+        receiptEvidence: true,
+      });
+      const record = result.records[0]!;
+      expect(record.legs[0]?.usdValue, testCase.name).toBeNull();
+      expect(record.legs[0]?.usdSource, testCase.name).toBeNull();
+      expect(record.receiptEvidence, testCase.name).toEqual({
+        status: "not_filled",
+        filledLegs: 0,
+        reason: testCase.reason,
+      });
+      store.close();
+    }
+  });
+
+  test("rerunning with receipt evidence is idempotent", () => {
+    const store = Store.open(":memory:");
+    const hash = seedTrade(store, 1);
+    seedLeg(store, {
+      txHash: hash,
+      direction: "in",
+      token: LONG,
+      symbol: "LONG",
+      amountBaseUnits: 5n * 10n ** 18n,
+    });
+    store.upsertSwapEvidence(swapEvidence({ txHash: hash }));
+    const options = {
+      network: "eth" as const,
+      wallet: WALLET,
+      sinceSec: 0,
+      untilSec: 2000,
+      prices: fakePrices({}),
+      receiptEvidence: true,
+    };
+    const first = enrichWallet(store, options);
+    const second = enrichWallet(store, options);
+    expect(first.records[0]?.legs[0]?.usdValue).toBe(10);
+    expect(second.records[0]?.legs[0]?.usdValue).toBe(10);
+    expect(second.records[0]?.legs[0]?.usdSource).toBe("provided");
+    expect(second.records[0]?.volumeUsd).toBe(10);
+    expect(store.listLegs("eth", WALLET)).toHaveLength(1);
+    expect(store.listTrades("eth", WALLET)).toHaveLength(1);
+    expect(store.listSwapEvidence("eth", WALLET)).toHaveLength(1);
     store.close();
   });
 });

@@ -132,6 +132,46 @@ describe("source manifest", () => {
       expect(source.verified).toBe(false);
       expect(source.runnable).toBe(false);
     }
+
+    expect(byId.get("binance-web3-solana")!.pagination).toEqual({
+      pageParam: "pageNo",
+      start: 0,
+      pageSizeParam: "pageSize",
+      pageSize: 20,
+      maxPages: 3,
+    });
+    for (const id of ["binance-web3-bsc", "binance-web3-base", "binance-web3-eth"]) {
+      expect(byId.get(id)!.pagination).toMatchObject({
+        pageParam: "pageNo",
+        start: 0,
+        pageSize: 20,
+        maxPages: 3,
+      });
+    }
+    for (const id of [
+      "nansen-smart-money",
+      "nansen-hyperliquid",
+      "solanatracker-api",
+      "vybe-top-traders",
+      "birdeye-wallet-api",
+      "okx-smart-money-api",
+    ]) {
+      const source = byId.get(id)!;
+      expect(source).toMatchObject({
+        kind: "json-api",
+        runnable: false,
+        verified: false,
+      });
+      expect(source.requiresEnv.length).toBeGreaterThan(0);
+      expect(source.headersEnv).toBeDefined();
+      expect(source.url).toMatch(/^https:\/\//);
+      for (const envName of [
+        ...source.requiresEnv,
+        ...Object.values(source.headersEnv ?? {}),
+      ]) {
+        expect(envName).toMatch(/^[A-Z][A-Z0-9_]*$/);
+      }
+    }
   });
 
   test("rejects invalid manifest entries with clear errors", () => {
@@ -275,6 +315,149 @@ describe("source manifest", () => {
       parseManifest({
         sources: [
           baseEntry({ kind: "html", runnable: true, requiresEnv: ["HTML_TOKEN"] }),
+        ],
+      }),
+    ).toThrow(/headersEnv is required/);
+  });
+
+  test("validates pagination and html table configs strictly", () => {
+    const manifest = parseManifest({
+      version: 1,
+      sources: [
+        baseEntry({
+          id: "api-page",
+          kind: "json-api",
+          url: "https://api.example.test/rows",
+          runnable: true,
+          pagination: {
+            pageParam: "pageNo",
+            start: 0,
+            pageSizeParam: "pageSize",
+            pageSize: 20,
+            maxPages: 5,
+            hasMorePath: "data.hasMore",
+          },
+        }),
+        baseEntry({
+          id: "html-table",
+          kind: "html",
+          url: "https://example.test/top",
+          runnable: true,
+          table: { address: "Wallet", rank: 0, pnlUsd: "PnL (USD)" },
+        }),
+      ],
+    });
+    expect(manifest.sources[0]!.pagination).toEqual({
+      pageParam: "pageNo",
+      start: 0,
+      pageSizeParam: "pageSize",
+      pageSize: 20,
+      maxPages: 5,
+      hasMorePath: "data.hasMore",
+    });
+    expect(manifest.sources[1]!.table).toEqual({
+      address: "Wallet",
+      rank: 0,
+      pnlUsd: "PnL (USD)",
+    });
+
+    const jsonBase = {
+      kind: "json-api",
+      url: "https://api.example.test/rows",
+      runnable: true,
+    };
+    expect(() =>
+      parseManifest({
+        sources: [baseEntry({ ...jsonBase, pagination: { start: 0 } })],
+      }),
+    ).toThrow(/pageParam must be a non-empty string/);
+    expect(() =>
+      parseManifest({
+        sources: [baseEntry({ ...jsonBase, pagination: { pageParam: "p", maxPages: 51 } })],
+      }),
+    ).toThrow(/maxPages must be an integer between 1 and 50/);
+    expect(() =>
+      parseManifest({
+        sources: [baseEntry({ ...jsonBase, pagination: { pageParam: "p", start: -1 } })],
+      }),
+    ).toThrow(/start must be a non-negative integer/);
+    expect(() =>
+      parseManifest({
+        sources: [baseEntry({ ...jsonBase, pagination: { pageParam: "p", pageSize: 0 } })],
+      }),
+    ).toThrow(/pageSize must be a positive integer/);
+    expect(() =>
+      parseManifest({
+        sources: [baseEntry({ ...jsonBase, pagination: { pageParam: "p", limit: 10 } })],
+      }),
+    ).toThrow(/unknown field "limit"/);
+    expect(() =>
+      parseManifest({
+        sources: [
+          baseEntry({
+            kind: "html",
+            url: "https://example.test/top",
+            runnable: true,
+            pagination: { pageParam: "page" },
+          }),
+        ],
+      }),
+    ).toThrow(/pagination is only supported for json-api/);
+    expect(() =>
+      parseManifest({
+        sources: [
+          baseEntry({
+            kind: "html",
+            url: "https://example.test/top",
+            runnable: true,
+            table: { rank: 0 },
+          }),
+        ],
+      }),
+    ).toThrow(/table.address is required/);
+    expect(() =>
+      parseManifest({
+        sources: [
+          baseEntry({
+            kind: "html",
+            url: "https://example.test/top",
+            runnable: true,
+            table: { address: true },
+          }),
+        ],
+      }),
+    ).toThrow(/header name or column index/);
+    expect(() =>
+      parseManifest({
+        sources: [
+          baseEntry({
+            kind: "html",
+            url: "https://example.test/top",
+            runnable: true,
+            table: { address: "Wallet", network: "Chain" },
+          }),
+        ],
+      }),
+    ).toThrow(/unknown field "network"/);
+    expect(() =>
+      parseManifest({
+        sources: [
+          baseEntry({
+            ...jsonBase,
+            table: { address: 0 },
+          }),
+        ],
+      }),
+    ).toThrow(/table is only supported for html/);
+    expect(() =>
+      parseManifest({
+        sources: [
+          baseEntry({
+            kind: "json-api",
+            url: "https://api.example.test/rows",
+            runnable: false,
+            requiresEnv: ["EXAMPLE_API_KEY"],
+          }),
         ],
       }),
     ).toThrow(/headersEnv is required/);

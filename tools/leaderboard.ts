@@ -19,6 +19,10 @@ import {
   loadManifest,
 } from "../src/sourcing/manifest";
 import { applyFilters, mergeCandidates, selectTiers, sortMerged } from "../src/sourcing/merge";
+import {
+  joinLedgerEvidence,
+  loadLedgerEvidence,
+} from "../src/sourcing/ledger-join";
 import { defaultConfidence, normalizeNetwork } from "../src/sourcing/normalize";
 import {
   type CandidateFilter,
@@ -50,6 +54,13 @@ Sources:
   --out <dir>              Write candidates.jsonl, sourcing-summary.json,
                            tier-10.txt, tier-100.txt, tier-1000.txt,
                            tier-2000.txt, and sourcing-report.md.
+  --cache-dir <path>       Cache successful manifest HTTP fetches (json-api/html)
+                           as JSON files in this directory. Request headers are
+                           never stored.
+  --cache-ttl-seconds <n>  Cache freshness window in seconds (default 3600;
+                           0 disables reads/writes). Requires --cache-dir.
+  --ledger <path>          Join recon ledger.jsonl (or a JSON report array)
+                           as verified on-chain evidence before filters/scoring.
 
 Filters:
   --network <net[,net]>    Keep only these networks (repeatable; "unknown" allowed).
@@ -57,6 +68,9 @@ Filters:
   --min-pnl-usd <n>        Minimum PnL USD (candidates missing pnlUsd are excluded).
   --min-volume-usd <n>     Minimum volume USD (missing volumeUsd excluded).
   --min-trades <n>         Minimum trade count (missing tradeCount excluded).
+  --min-onchain-pnl-usd <n>  Minimum realized ledger PnL USD (missing excluded).
+  --min-onchain-trades <n>   Minimum ledger trade count (missing excluded).
+  --require-onchain        Keep only candidates matched by --ledger.
   --require-verified       Keep only candidates with verified source evidence.
 
 Other:
@@ -74,20 +88,30 @@ const VALUE_FLAGS: Record<string, true> = {
   input: true,
   config: true,
   out: true,
+  "cache-dir": true,
+  "cache-ttl-seconds": true,
+  ledger: true,
   network: true,
   "min-score": true,
   "min-pnl-usd": true,
   "min-volume-usd": true,
   "min-trades": true,
+  "min-onchain-pnl-usd": true,
+  "min-onchain-trades": true,
 };
 const SINGLE_VALUE_FLAGS: Record<string, true> = {
   manifest: true,
   config: true,
   out: true,
+  "cache-dir": true,
+  "cache-ttl-seconds": true,
+  ledger: true,
   "min-score": true,
   "min-pnl-usd": true,
   "min-volume-usd": true,
   "min-trades": true,
+  "min-onchain-pnl-usd": true,
+  "min-onchain-trades": true,
 };
 
 export interface ParsedArgs {
@@ -96,11 +120,17 @@ export interface ParsedArgs {
   inputs: string[];
   config?: string;
   out?: string;
+  ledger?: string;
+  cacheDir?: string;
+  cacheTtlSeconds: number;
   networks: SourceNetwork[];
   minScore?: number;
   minPnlUsd?: number;
   minVolumeUsd?: number;
   minTrades?: number;
+  minOnchainPnlUsd?: number;
+  minOnchainTrades?: number;
+  requireOnchain: boolean;
   requireVerified: boolean;
 }
 
@@ -118,7 +148,9 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
   const args: ParsedArgs = {
     help: false,
     inputs: [],
+    cacheTtlSeconds: 3600,
     networks: [],
+    requireOnchain: false,
     requireVerified: false,
   };
   if (argv.includes("--help") || argv.includes("-h")) {
@@ -146,6 +178,18 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
         if (value === "true" || value === "1") args.requireVerified = true;
         else if (value === "false" || value === "0") args.requireVerified = false;
         else throw new CliError(`--require-verified expects true or false, got "${value}"`);
+      }
+      continue;
+    }
+
+    if (name === "require-onchain") {
+      if (eq === -1) {
+        args.requireOnchain = true;
+      } else {
+        const value = token.slice(eq + 1).trim().toLowerCase();
+        if (value === "true" || value === "1") args.requireOnchain = true;
+        else if (value === "false" || value === "0") args.requireOnchain = false;
+        else throw new CliError(`--require-onchain expects true or false, got "${value}"`);
       }
       continue;
     }
@@ -185,6 +229,25 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
   if (config !== undefined) args.config = config;
   const out = rawFlags.get("out");
   if (out !== undefined) args.out = out;
+  const ledger = rawFlags.get("ledger");
+  if (ledger !== undefined) args.ledger = ledger;
+  const cacheDir = rawFlags.get("cache-dir");
+  if (cacheDir !== undefined) args.cacheDir = cacheDir;
+  const cacheTtlRaw = rawFlags.get("cache-ttl-seconds");
+  if (cacheTtlRaw !== undefined) {
+    if (cacheDir === undefined) {
+      throw new CliError("--cache-ttl-seconds requires --cache-dir");
+    }
+    const text = cacheTtlRaw.trim();
+    if (!/^\d+$/.test(text)) {
+      throw new CliError("--cache-ttl-seconds must be a non-negative integer");
+    }
+    const value = Number(text);
+    if (!Number.isSafeInteger(value)) {
+      throw new CliError("--cache-ttl-seconds must be a non-negative integer");
+    }
+    args.cacheTtlSeconds = value;
+  }
 
   const minScoreRaw = rawFlags.get("min-score");
   if (minScoreRaw !== undefined) {
@@ -211,6 +274,22 @@ export function parseCliArgs(argv: string[]): ParsedArgs {
       throw new CliError("--min-trades must be a non-negative integer");
     }
     args.minTrades = value;
+  }
+  const minOnchainPnlRaw = rawFlags.get("min-onchain-pnl-usd");
+  if (minOnchainPnlRaw !== undefined) {
+    args.minOnchainPnlUsd = parseStrictNumber(minOnchainPnlRaw, "--min-onchain-pnl-usd");
+  }
+  const minOnchainTradesRaw = rawFlags.get("min-onchain-trades");
+  if (minOnchainTradesRaw !== undefined) {
+    const text = minOnchainTradesRaw.trim();
+    if (!/^[+-]?\d+$/.test(text)) {
+      throw new CliError("--min-onchain-trades must be an integer");
+    }
+    const value = Number(text);
+    if (!Number.isSafeInteger(value) || value < 0) {
+      throw new CliError("--min-onchain-trades must be a non-negative integer");
+    }
+    args.minOnchainTrades = value;
   }
 
   for (const group of rawNetworks) {
@@ -240,6 +319,8 @@ export interface CliDeps {
   stderr?: (text: string) => void;
   fetch?: typeof fetch;
   env?: Record<string, string | undefined>;
+  /** Injectable clock (ms epoch) for cache TTL tests. */
+  now?: () => number;
 }
 
 function errorMessage(error: unknown): string {
@@ -339,6 +420,14 @@ async function run(args: ParsedArgs, deps: CliDeps): Promise<number> {
   }
 
   if (manifest !== undefined) {
+    const cache =
+      args.cacheDir === undefined
+        ? undefined
+        : {
+            dir: args.cacheDir,
+            ttlSeconds: args.cacheTtlSeconds,
+            ...(deps.now === undefined ? {} : { now: deps.now }),
+          };
     for (const entry of manifest.sources) {
       if ((entry.kind === "json-api" || entry.kind === "html") && entry.runnable) {
         try {
@@ -354,12 +443,17 @@ async function run(args: ParsedArgs, deps: CliDeps): Promise<number> {
                     jsonPath: entry.jsonPath,
                     method: entry.method,
                     body: entry.body,
+                    pagination: entry.pagination,
                     headersEnv: entry.headersEnv,
                     timeoutMs: entry.timeoutMs,
                     verified: entry.verified,
                     confidence: entry.confidence,
                   } satisfies JsonApiSpec,
-                  { fetch: deps.fetch, env: deps.env ?? process.env },
+                  {
+                    fetch: deps.fetch,
+                    env: deps.env ?? process.env,
+                    ...(cache === undefined ? {} : { cache }),
+                  },
                 )
               : await fetchHtmlSource(
                   {
@@ -369,12 +463,17 @@ async function run(args: ParsedArgs, deps: CliDeps): Promise<number> {
                     network: entry.network,
                     addressKind: entry.addressKind,
                     addressRegex: entry.addressRegex,
+                    table: entry.table,
                     headersEnv: entry.headersEnv,
                     timeoutMs: entry.timeoutMs,
                     verified: entry.verified,
                     confidence: entry.confidence,
                   } satisfies HtmlSpec,
-                  { fetch: deps.fetch, env: deps.env ?? process.env },
+                  {
+                    fetch: deps.fetch,
+                    env: deps.env ?? process.env,
+                    ...(cache === undefined ? {} : { cache }),
+                  },
                 );
           candidates.push(...result.candidates);
           rowErrors.push(...result.errors);
@@ -390,13 +489,33 @@ async function run(args: ParsedArgs, deps: CliDeps): Promise<number> {
     }
   }
 
-  const merged = mergeCandidates(candidates);
+  const mergedRaw = mergeCandidates(candidates);
+  let merged = mergedRaw;
+  let ledgerSummary: SourcingSummary["ledger"] = null;
+  if (args.ledger !== undefined) {
+    try {
+      const loaded = loadLedgerEvidence(args.ledger);
+      const joined = joinLedgerEvidence(mergedRaw, loaded.evidence);
+      merged = joined.candidates;
+      ledgerSummary = {
+        path: args.ledger,
+        wallets: loaded.wallets,
+        matched: joined.matched,
+        skipped: loaded.skipped,
+      };
+    } catch (error) {
+      throw new CliError(`cannot load ledger ${args.ledger}: ${errorMessage(error)}`);
+    }
+  }
   const filter: CandidateFilter = {
     networks: args.networks.length > 0 ? args.networks : undefined,
     minScore: args.minScore,
     minPnlUsd: args.minPnlUsd,
     minVolumeUsd: args.minVolumeUsd,
     minTrades: args.minTrades,
+    minOnchainPnlUsd: args.minOnchainPnlUsd,
+    minOnchainTrades: args.minOnchainTrades,
+    requireOnchain: args.requireOnchain ? true : undefined,
     requireVerified: args.requireVerified ? true : undefined,
   };
   const selected = sortMerged(applyFilters(merged, filter));
@@ -406,17 +525,21 @@ async function run(args: ParsedArgs, deps: CliDeps): Promise<number> {
     version: 1,
     inputs: [...args.inputs],
     manifest: args.manifest ?? null,
+    ledger: ledgerSummary,
     filters: {
       networks: args.networks.length > 0 ? [...args.networks] : null,
       minScore: args.minScore ?? null,
       minPnlUsd: args.minPnlUsd ?? null,
       minVolumeUsd: args.minVolumeUsd ?? null,
       minTrades: args.minTrades ?? null,
+      minOnchainPnlUsd: args.minOnchainPnlUsd ?? null,
+      minOnchainTrades: args.minOnchainTrades ?? null,
+      requireOnchain: args.requireOnchain,
       requireVerified: args.requireVerified,
     },
     counts: {
       candidatesFromSources: candidates.length,
-      mergedCandidates: merged.length,
+      mergedCandidates: mergedRaw.length,
       selectedCandidates: selected.length,
       rowErrors: rowErrors.length,
       sourceErrors: sourceErrors.length,
@@ -445,6 +568,7 @@ async function run(args: ParsedArgs, deps: CliDeps): Promise<number> {
   const stdoutSummary = {
     ok: true,
     manifest: summary.manifest,
+    ledger: summary.ledger ?? null,
     inputs: summary.inputs,
     counts: summary.counts,
     tiers: summary.tiers,

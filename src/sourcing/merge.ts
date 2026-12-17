@@ -256,6 +256,21 @@ export function applyFilters(
     ) {
       return false;
     }
+    if (
+      filter.minOnchainPnlUsd !== undefined &&
+      (candidate.onchain === undefined ||
+        candidate.onchain.realizedPnlUsd === null ||
+        candidate.onchain.realizedPnlUsd < filter.minOnchainPnlUsd)
+    ) {
+      return false;
+    }
+    if (
+      filter.minOnchainTrades !== undefined &&
+      (candidate.onchain === undefined || candidate.onchain.trades < filter.minOnchainTrades)
+    ) {
+      return false;
+    }
+    if (filter.requireOnchain === true && candidate.onchain === undefined) return false;
     if (filter.requireVerified === true && !candidate.verified) return false;
     return true;
   });

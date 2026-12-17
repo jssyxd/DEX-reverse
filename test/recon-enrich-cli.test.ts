@@ -606,6 +606,7 @@ describe("recon CLI enrich command", () => {
       "--no-native",
       "--force",
       "--decode-methods",
+      "--receipt-evidence",
     ]);
     expect(parsed.command).toBe("enrich");
     expect(parsed.flags).toMatchObject({
@@ -613,6 +614,7 @@ describe("recon CLI enrich command", () => {
       "no-native": "true",
       force: "true",
       "decode-methods": "true",
+      "receipt-evidence": "true",
     });
   });
 
@@ -960,6 +962,142 @@ describe("recon CLI enrich command", () => {
       globalThis.fetch = originalFetch;
       if (originalKey === undefined) delete process.env.ETHERSCAN_API_KEY;
       else process.env.ETHERSCAN_API_KEY = originalKey;
+    }
+  });
+
+  test("--receipt-evidence fills missing USD from persisted evidence and reprocesses complete wallets", async () => {
+    const USDC = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48" as TokenAddress;
+    const dir = makeTempDir();
+    const dbPath = join(dir, "recon.db");
+    const priceDbPath = join(dir, "prices.sqlite");
+    const addressesPath = join(dir, "addresses.txt");
+    const outDir = join(dir, "out");
+    makePriceDb(priceDbPath, []);
+    writeFileSync(addressesPath, `${WALLET}\n`, "utf8");
+
+    const hash = txHashOf(1);
+    const tradeTs = Math.floor(Date.now() / 1000) - 3600;
+    const store = Store.open(dbPath);
+    store.upsertTrade({
+      network: "eth",
+      wallet: WALLET,
+      txHash: hash,
+      blockNumber: 100,
+      blockTimestamp: tradeTs,
+      source: "blockscout",
+      method: "swap",
+      feeNative: 1_000_000_000_000_000n,
+      feeUsd: null,
+      volumeUsd: null,
+      side: null,
+    });
+    store.upsertLeg({
+      network: "eth",
+      wallet: WALLET,
+      txHash: hash,
+      direction: "in",
+      token: LONG1,
+      symbol: "LONG1",
+      decimals: 18,
+      amountBaseUnits: 5n * 10n ** 18n,
+      usdValue: null,
+    });
+    store.upsertSwapEvidence({
+      network: "eth",
+      txHash: hash,
+      blockNumber: 100,
+      wallet: WALLET,
+      walletResolution: "explicit",
+      action: "swap",
+      status: "success",
+      legs: [
+        { direction: "in", token: LONG1, amountBaseUnits: (5n * 10n ** 18n).toString() },
+        { direction: "out", token: USDC, amountBaseUnits: "10000000" },
+      ],
+      transfers: [],
+      swaps: [],
+      exchangeRate: {
+        inToken: LONG1,
+        outToken: USDC,
+        inAmountHuman: "5",
+        outAmountHuman: "10",
+        outPerIn: 2,
+        usdPerIn: 2,
+        usdPerOut: null,
+      },
+      source: "receipt",
+      confidence: 0.9,
+    });
+    store.close();
+
+    const baseArgv = [
+      "enrich",
+      "--network",
+      "eth",
+      "--addresses-file",
+      addressesPath,
+      "--db",
+      dbPath,
+      "--out",
+      outDir,
+      "--price-db",
+      priceDbPath,
+      "--no-native",
+    ];
+    const first = await runMain(baseArgv);
+    expect(first.code, first.stderr).toBe(0);
+    const firstRecord = JSON.parse(
+      readFileSync(join(outDir, "trade-records.jsonl"), "utf8").trim(),
+    );
+    expect(firstRecord.legs[0].usdValue).toBeNull();
+    expect(firstRecord.volumeUsd).toBeNull();
+
+    const withFlag = [...baseArgv, "--receipt-evidence"];
+    const second = await runMain(withFlag);
+    expect(second.code, second.stderr).toBe(0);
+    const secondRow = JSON.parse(
+      readFileSync(join(outDir, "enrichment.jsonl"), "utf8").trim(),
+    );
+    expect(secondRow.skipped).toBe(false);
+    const secondRecord = JSON.parse(
+      readFileSync(join(outDir, "trade-records.jsonl"), "utf8").trim(),
+    );
+    expect(secondRecord.legs[0].usdValue).toBe(10);
+    expect(secondRecord.legs[0].usdSource).toBe("receipt_evidence");
+    expect(secondRecord.volumeUsd).toBe(10);
+    expect(secondRecord.receiptEvidence).toEqual({
+      status: "filled",
+      filledLegs: 1,
+      reason: null,
+    });
+
+    const afterSecond = Store.open(dbPath);
+    try {
+      expect(afterSecond.listLegs("eth", WALLET)[0]?.usdValue).toBe(10);
+      const cursor = JSON.parse(
+        afterSecond.getCursor(`recon-enrich:eth:${WALLET}`)!,
+      );
+      expect(cursor.receiptEvidence).toBe(true);
+      expect(afterSecond.listSwapEvidence("eth", WALLET)).toHaveLength(1);
+    } finally {
+      afterSecond.close();
+    }
+
+    const third = await runMain(withFlag);
+    expect(third.code, third.stderr).toBe(0);
+    const thirdRow = JSON.parse(
+      readFileSync(join(outDir, "enrichment.jsonl"), "utf8").trim(),
+    );
+    expect(thirdRow.skipped).toBe(true);
+    const thirdRecord = JSON.parse(
+      readFileSync(join(outDir, "trade-records.jsonl"), "utf8").trim(),
+    );
+    expect(thirdRecord.legs[0].usdValue).toBe(10);
+    const afterThird = Store.open(dbPath);
+    try {
+      expect(afterThird.listLegs("eth", WALLET)).toHaveLength(1);
+    } finally {
+      afterThird.close();
     }
   });
 });

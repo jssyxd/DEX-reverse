@@ -4,6 +4,7 @@
  * only: no credentials are ever stored in manifests or configs.
  */
 import type { Network } from "../chains";
+import type { HttpCacheOptions } from "./http-cache";
 
 /** A chain the engine knows, or `unknown` when the source did not say. */
 export type SourceNetwork = Network | "unknown";
@@ -79,6 +80,8 @@ export interface RowError {
   message: string;
   field?: string;
   raw?: unknown;
+  /** Page number when the error came from a paginated JSON-API pull. */
+  page?: number;
 }
 
 export interface AdapterResult {
@@ -107,7 +110,28 @@ export interface MergedCandidate {
   observedAt: ObservedAt;
   confidence: number;
   verified: boolean;
+  /** Present after joining verified on-chain ledger evidence (`--ledger`). */
+  onchain?: OnchainLedgerEvidence;
+  /** Source-only score preserved when on-chain evidence adjusts `score`. */
+  claimedScore?: number;
   raw: Array<{ sourceId: string; raw: unknown }>;
+}
+
+/** Verified on-chain outcome joined from a recon ledger report. */
+export interface OnchainLedgerEvidence {
+  sourceId: string;
+  realizedPnlUsd: number | null;
+  realizedPnlComplete: boolean;
+  trades: number;
+  positions: number;
+  closedPositions: number;
+  openPositions: number;
+  /** Fraction of closed priced positions with positive PnL, or null. */
+  winRate: number | null;
+  unmatchedOutflows: number;
+  unpricedOutflows: number;
+  /** Deterministic 0..100 on-chain score before combination with claimed score. */
+  score: number;
 }
 
 export type SourceKind = "file" | "json-api" | "html" | "manual";
@@ -133,6 +157,8 @@ export interface SourceManifestEntry {
   addressKind?: AddressKind;
   /** Optional custom JS/Python-style regex source with an optional capture group. */
   addressRegex?: string;
+  /** Optional HTML table extraction config (html only). */
+  table?: HtmlTableConfig;
   mapping?: FieldMapping;
   /** Header name -> environment variable name. Never the secret itself. */
   headersEnv?: Record<string, string>;
@@ -140,6 +166,8 @@ export interface SourceManifestEntry {
   confidence?: number;
   method?: "GET" | "POST";
   body?: unknown;
+  /** Optional bounded query-parameter pagination (json-api only). */
+  pagination?: JsonApiPagination;
   notes?: string;
 }
 
@@ -179,6 +207,7 @@ export interface JsonApiSpec {
   jsonPath?: string;
   method?: "GET" | "POST";
   body?: unknown;
+  pagination?: JsonApiPagination;
   /** Header name -> environment variable name. Never the secret itself. */
   headersEnv?: Record<string, string>;
   timeoutMs?: number;
@@ -189,6 +218,8 @@ export interface JsonApiSpec {
 export interface JsonApiDeps {
   fetch?: typeof fetch;
   env?: Record<string, string | undefined>;
+  /** Optional response cache for successful (2xx + parseable) fetches. */
+  cache?: HttpCacheOptions;
 }
 
 /** Specification for one HTML leaderboard pull (manifest entry or direct test). */
@@ -199,6 +230,8 @@ export interface HtmlSpec {
   network?: SourceNetwork | "multi";
   addressKind?: AddressKind;
   addressRegex?: string;
+  /** Optional table metric extraction mapping; absent keeps address scan. */
+  table?: HtmlTableConfig;
   /** Header name -> environment variable name. Never the secret itself. */
   headersEnv?: Record<string, string>;
   timeoutMs?: number;
@@ -214,7 +247,48 @@ export interface CandidateFilter {
   minPnlUsd?: number;
   minVolumeUsd?: number;
   minTrades?: number;
+  minOnchainPnlUsd?: number;
+  minOnchainTrades?: number;
+  requireOnchain?: boolean;
   requireVerified?: boolean;
+}
+
+/**
+ * Fields a `table` config can map from an HTML cell. A string maps a header
+ * name (case-insensitive) and a number maps a zero-based column index.
+ */
+export const HTML_TABLE_FIELDS = [
+  "address",
+  "rank",
+  "pnlUsd",
+  "roiPct",
+  "volumeUsd",
+  "winRate",
+  "tradeCount",
+  "label",
+] as const;
+
+export type HtmlTableField = (typeof HTML_TABLE_FIELDS)[number];
+
+export type HtmlTableConfig = Partial<Record<HtmlTableField, string | number>>;
+
+/** Hard cap for JSON-API page loops regardless of manifest `maxPages`. */
+export const JSON_API_PAGINATION_MAX_PAGES = 50;
+
+/** Bounded query-parameter pagination for a JSON-API source. */
+export interface JsonApiPagination {
+  /** Query parameter holding the page number (e.g. `pageNo`). */
+  pageParam: string;
+  /** First page number; default 0. */
+  start?: number;
+  /** Query parameter holding the page size (default `pageSize`). */
+  pageSizeParam?: string;
+  /** Page size to send when `pageSizeParam` is configured. */
+  pageSize?: number;
+  /** Maximum pages to request (default 1), hard cap 50. */
+  maxPages?: number;
+  /** Optional dot path in each response; stop when its value is falsy. */
+  hasMorePath?: string;
 }
 
 export const TIER_NAMES = ["tier-10", "tier-100", "tier-1000", "tier-2000"] as const;
@@ -254,12 +328,21 @@ export interface SourcingSummary {
   version: 1;
   inputs: string[];
   manifest: string | null;
+  ledger?: {
+    path: string;
+    wallets: number;
+    matched: number;
+    skipped: number;
+  } | null;
   filters: {
     networks: string[] | null;
     minScore: number | null;
     minPnlUsd: number | null;
     minVolumeUsd: number | null;
     minTrades: number | null;
+    minOnchainPnlUsd?: number | null;
+    minOnchainTrades?: number | null;
+    requireOnchain?: boolean;
     requireVerified: boolean;
   };
   counts: {

@@ -128,7 +128,9 @@ keeps airdrop/dust transfers from contaminating bot/human evidence.
 `tools/leaderboard.ts` ingests public DEX leaderboard/ranking/community address lists
 through manifest-driven JSON/HTML adapters or local CSV/JSON exports, dedupes and
 scores candidates, and writes `tier-{10,100,1000,2000}.txt` for the recon pipeline.
-See [docs/sourcing.md](docs/sourcing.md) and the public-source surveys in
+Social export examples live in `examples/sourcing/` with workflow notes in
+[docs/sourcing-social-workflow.md](docs/sourcing-social-workflow.md). See
+[docs/sourcing.md](docs/sourcing.md) and the public-source surveys in
 [research/leaderboard-synthesis.md](research/leaderboard-synthesis.md):
 
 ```bash

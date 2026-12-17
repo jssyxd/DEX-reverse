@@ -26,6 +26,7 @@ import type {
   TxHash,
 } from "../domain/types";
 import { formatHumanAmount } from "../export/tx-csv";
+import type { ReceiptEvidenceRecord } from "./receipt-evidence";
 
 export interface NativeTransfer {
   network: Network;
@@ -62,9 +63,20 @@ export interface EnrichOptions {
   maxPriceAgeSec?: number;
   /** Default true: write derived fields back to the store. */
   persist?: boolean;
+  /**
+   * Opt-in: fill still-null leg USD values from persisted same-tx receipt
+   * evidence (`swap_evidence`). Never overwrites a non-null USD value.
+   */
+  receiptEvidence?: boolean;
 }
 
-export type UsdSource = "provided" | "stable" | "series" | "swap_implied" | null;
+export type UsdSource =
+  | "provided"
+  | "stable"
+  | "series"
+  | "swap_implied"
+  | "receipt_evidence"
+  | null;
 
 export interface EnrichedLeg {
   direction: "in" | "out";
@@ -94,6 +106,13 @@ export type TradeAction =
 
 export type TradeFlag = "dust" | "passive_inbound" | "spam_airdrop";
 
+export interface ReceiptEvidenceFallback {
+  status: "filled" | "not_filled";
+  filledLegs: number;
+  /** Why the fallback did not fill a leg, or null when it filled at least one. */
+  reason: string | null;
+}
+
 export interface EnrichedTradeRecord {
   network: Network;
   wallet: Address;
@@ -112,6 +131,8 @@ export interface EnrichedTradeRecord {
   legs: EnrichedLeg[];
   flags: TradeFlag[];
   source: SourceId;
+  /** Present only when --receipt-evidence found persisted evidence for this tx. */
+  receiptEvidence?: ReceiptEvidenceFallback;
 }
 
 export interface EnrichResult {
@@ -660,12 +681,135 @@ function toEnrichedLeg(leg: WorkLeg): EnrichedLeg {
   };
 }
 
+function tokenIdentity(network: Network, token: string | null): string {
+  if (token === null) return "native";
+  const trimmed = token.trim();
+  if (trimmed === "") return "native";
+  if (network !== "solana" && /^0x0{40}$/i.test(trimmed)) return "native";
+  return tokenKey(network, trimmed);
+}
+
+function notFilled(reason: string): ReceiptEvidenceFallback {
+  return { status: "not_filled", filledLegs: 0, reason };
+}
+
+/**
+ * Conservative USD fallback from persisted same-tx receipt evidence.
+ *
+ * The evidence must be a successful resolved-wallet swap with a two-leg
+ * exchange rate, and every trade leg must match one evidence leg on
+ * direction, token identity (address/mint/native), base-unit amount and
+ * decimals. Only still-null USD values are filled; anything ambiguous or
+ * mismatched leaves the leg null and records a reason.
+ */
+function applyReceiptEvidence(
+  network: Network,
+  wallet: Address,
+  legs: WorkLeg[],
+  evidence: ReceiptEvidenceRecord,
+): ReceiptEvidenceFallback {
+  if (evidence.network !== network) return notFilled("network_mismatch");
+  if (evidence.wallet === null || addrKey(evidence.wallet) !== addrKey(wallet)) {
+    return notFilled("wallet_mismatch");
+  }
+  if (evidence.status !== "success") return notFilled("evidence_not_successful");
+  if (evidence.action !== "swap") return notFilled("not_swap");
+  const rate = evidence.exchangeRate;
+  if (rate === null) return notFilled("exchange_rate_unavailable");
+  if (evidence.legs.length !== 2) return notFilled("evidence_ambiguous");
+  const evidenceIn = evidence.legs.filter((leg) => leg.direction === "in");
+  const evidenceOut = evidence.legs.filter((leg) => leg.direction === "out");
+  if (evidenceIn.length !== 1 || evidenceOut.length !== 1) {
+    return notFilled("evidence_ambiguous");
+  }
+  if (
+    tokenIdentity(network, evidenceIn[0]!.token) !==
+      tokenIdentity(network, rate.inToken) ||
+    tokenIdentity(network, evidenceOut[0]!.token) !==
+      tokenIdentity(network, rate.outToken)
+  ) {
+    return notFilled("evidence_inconsistent");
+  }
+  if (legs.length === 0) return notFilled("no_trade_legs");
+
+  type EvidenceMatch = {
+    leg: WorkLeg;
+    human: string;
+    price: number | null;
+  };
+  const byKey = new Map<
+    string,
+    { amountBaseUnits: bigint; human: string; price: number | null }
+  >();
+  for (const evidenceLeg of evidence.legs) {
+    const key = `${evidenceLeg.direction}:${tokenIdentity(network, evidenceLeg.token)}`;
+    if (byKey.has(key)) return notFilled("evidence_ambiguous");
+    let amountBaseUnits: bigint;
+    try {
+      amountBaseUnits = BigInt(evidenceLeg.amountBaseUnits);
+    } catch {
+      return notFilled("evidence_inconsistent");
+    }
+    byKey.set(key, {
+      amountBaseUnits,
+      human:
+        evidenceLeg.direction === "in"
+          ? rate.inAmountHuman
+          : rate.outAmountHuman,
+      price: evidenceLeg.direction === "in" ? rate.usdPerIn : rate.usdPerOut,
+    });
+  }
+
+  const matches: EvidenceMatch[] = [];
+  for (const leg of legs) {
+    const key = `${leg.direction}:${tokenIdentity(network, leg.token)}`;
+    const evidenceLeg = byKey.get(key);
+    if (evidenceLeg === undefined) return notFilled("token_mismatch");
+    if (leg.amountBaseUnits !== evidenceLeg.amountBaseUnits) {
+      return notFilled("amount_mismatch");
+    }
+    if (!Number.isSafeInteger(leg.decimals) || leg.decimals <= 0) {
+      return notFilled("decimals_unknown");
+    }
+    const human = formatHumanAmount(leg.amountBaseUnits, leg.decimals);
+    if (human !== evidenceLeg.human) return notFilled("decimals_mismatch");
+    matches.push({ leg, human, price: evidenceLeg.price });
+  }
+
+  const unpriced = matches.filter((match) => match.leg.usdValue === null);
+  if (unpriced.length === 0) return notFilled("usd_already_present");
+
+  let filledLegs = 0;
+  let priceUnavailable = false;
+  for (const match of unpriced) {
+    const price = match.price;
+    if (price === null || !Number.isFinite(price) || price <= 0) {
+      priceUnavailable = true;
+      continue;
+    }
+    const human = Number(match.human);
+    const usd = human * price;
+    if (!Number.isFinite(usd) || usd < 0) {
+      priceUnavailable = true;
+      continue;
+    }
+    match.leg.usdValue = usd;
+    match.leg.usdSource = "receipt_evidence";
+    filledLegs += 1;
+  }
+  if (filledLegs > 0) {
+    return { status: "filled", filledLegs, reason: null };
+  }
+  return notFilled(priceUnavailable ? "price_unavailable" : "no_fill");
+}
+
 function enrichOneTrade(
   trade: TradeRecord,
   options: EnrichOptions,
   nativeByTx: Map<string, NativeTransfer[]>,
   maxAgeSec: number,
   storedVolume: number | null,
+  receiptEvidence: ReceiptEvidenceRecord | null,
 ): {
   record: EnrichedTradeRecord;
   legsToUpsert: WorkLeg[];
@@ -797,6 +941,14 @@ function enrichOneTrade(
     }
   }
 
+  // Opt-in conservative fallback from persisted same-tx receipt evidence.
+  // Runs after normal pricing and swap-implied propagation, so it can only
+  // fill legs still missing a USD value.
+  const receiptEvidenceReport =
+    options.receiptEvidence === true && receiptEvidence !== null
+      ? applyReceiptEvidence(network, wallet, legs, receiptEvidence)
+      : undefined;
+
   // Volume: all-or-none on one side, preserving existing source volume.
   // A stored non-null volume is replaced only when a derived native leg
   // changed and a fresh computed volume exists (the old value may be stale
@@ -887,6 +1039,9 @@ function enrichOneTrade(
     legs: legs.map(toEnrichedLeg),
     flags,
     source: trade.source,
+    ...(receiptEvidenceReport !== undefined
+      ? { receiptEvidence: receiptEvidenceReport }
+      : {}),
   };
 
   return {
@@ -908,6 +1063,15 @@ export function enrichWallet(store: Store, options: EnrichOptions): EnrichResult
     const list = nativeByTx.get(key);
     if (list) list.push(transfer);
     else nativeByTx.set(key, [transfer]);
+  }
+
+  const receiptEvidenceByTx = new Map<string, ReceiptEvidenceRecord>();
+  if (options.receiptEvidence === true) {
+    for (const evidence of store.listSwapEvidence(options.network, options.wallet)) {
+      if (evidence.wallet === null) continue;
+      if (addrKey(evidence.wallet) !== addrKey(options.wallet)) continue;
+      receiptEvidenceByTx.set(addrKey(evidence.txHash), evidence);
+    }
   }
 
   const trades = store.listTradesInWindow(
@@ -945,6 +1109,7 @@ export function enrichWallet(store: Store, options: EnrichOptions): EnrichResult
       nativeByTx,
       maxAgeSec,
       storedVolume,
+      receiptEvidenceByTx.get(addrKey(trade.txHash)) ?? null,
     );
     records.push(enriched.record);
 

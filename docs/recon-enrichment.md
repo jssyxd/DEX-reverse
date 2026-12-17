@@ -21,7 +21,10 @@ bun run tools/recon.ts enrich \
 Flags: `--since-days` (default 730), `--limit`, `--offset`, `--force`,
 `--no-native` (skip provider fetches; already-persisted legs still used),
 `--decode-methods` (openchain.xyz selector lookup, cached in `.cache/4byte.json`),
-`--method-cache <path>`. `RECON_PRICE_DB` is the fallback when `--price-db` is absent.
+`--method-cache <path>`, `--receipt-evidence` (opt-in fallback that fills still-null
+leg USD values from persisted same-tx `swap_evidence` records; never overwrites an
+existing USD value, and records a reason when evidence is ambiguous/mismatched).
+`RECON_PRICE_DB` is the fallback when `--price-db` is absent.
 
 Outputs in `--out`:
 - `trade-records.jsonl` — one JSON line per enriched trade (schema below).
@@ -34,7 +37,9 @@ Outputs in `--out`:
 Resume cursor: `recon-enrich:<network>:<wallet>` stores the wallet summary JSON. Complete
 wallets are skipped unless `--force`; failed providers leave `complete:false` so a rerun
 retries. Output `trade-records.jsonl` still includes skipped wallets (derived in-memory
-from the enriched store), so reruns are byte-identical.
+from the enriched store), so reruns are byte-identical. The cursor also records the
+`receiptEvidence` flag so enabling it performs one reprocessing pass on previously
+complete wallets.
 
 ## Record schema
 
@@ -64,15 +69,21 @@ from the enriched store), so reruns are byte-identical.
       "amountBaseUnits": "1000000",
       "amountHuman": "1",
       "usdValue": 1,
-      "usdSource": "provided | stable | series | swap_implied | null"
+      "usdSource": "provided | stable | series | swap_implied | receipt_evidence | null"
     }
   ],
-  "source": "etherscan"
+  "source": "etherscan",
+  "receiptEvidence": {
+    "status": "filled | not_filled",
+    "filledLegs": 1,
+    "reason": "token_mismatch | amount_mismatch | evidence_ambiguous | null"
+  }
 }
 ```
 
 `feeNative` is a decimal string in `trade-records.jsonl` (bigint serialized by replacer);
-`null` when unknown.
+`null` when unknown. `receiptEvidence` is present only when `--receipt-evidence` found
+persisted same-tx receipt evidence for the trade.
 
 ## Data requirements / screening (run after history, before enrichment)
 
@@ -283,6 +294,8 @@ bun run tools/receipt.ts --network polygon_pos --tx 0x... \
   and one side is an address-verified stablecoin.
 - Prints one JSON analysis line and writes the human log line to `--out`.
 
-V0 scope: single EVM tx, V2/V3 only (no V4 PoolManager or Solana pre/post balances yet),
-and no database write; the next step is wiring receipt evidence into `enrich` to price
-long-tail legs and recover multi-hop legs.
+V0 scope: single EVM tx, V2/V3 only (no V4 PoolManager or Solana pre/post balances yet).
+`tools/receipt.ts --db` persists evidence; `tools/recon.ts enrich --receipt-evidence`
+consumes it conservatively for still-null leg USD values (same tx, wallet, token identity,
+amount and decimals must match; mismatch leaves null with a reason). Multi-hop recovery
+and V4/Solana receipt decoding remain future work.

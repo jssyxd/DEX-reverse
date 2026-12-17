@@ -82,6 +82,7 @@ Commands:
   enrich   --network <net> --addresses-file <path> --db <path> --out <dir>
            [--price-db <path>] [--since-days 730] [--limit <n>] [--offset <n>]
            [--force] [--no-native] [--decode-methods] [--method-cache <path>]
+           [--receipt-evidence]
   requirements --network <net> --addresses-file <path> --db <path>
            [--since-days 730] [--limit <n>] [--offset <n>]
            [--price-db <path>] [--out <dir>]
@@ -93,7 +94,13 @@ Common:
   --help   Print this usage and exit 0.
 `;
 
-const VALUELESS_FLAGS = new Set(["force", "no-native", "decode-methods", "exclude-non-trading"]);
+const VALUELESS_FLAGS = new Set([
+  "force",
+  "no-native",
+  "decode-methods",
+  "exclude-non-trading",
+  "receipt-evidence",
+]);
 
 interface ParsedArgs {
   command: string | null;
@@ -1088,6 +1095,7 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
   const force = boolFlag(flags, "force");
   const noNative = boolFlag(flags, "no-native");
   const decodeMethods = boolFlag(flags, "decode-methods");
+  const receiptEvidence = boolFlag(flags, "receipt-evidence");
   const methodCachePath = flags["method-cache"] ?? ".cache/4byte.json";
   const explicitPriceDb = flags["price-db"];
   const envPriceDb = process.env.RECON_PRICE_DB;
@@ -1172,6 +1180,7 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
       const priorText = store.getCursor(scope);
       let priorComplete = false;
       let priorNoNative = false;
+      let priorReceiptEvidence = false;
       let priorSources: string[] = [];
       let priorErrors: string[] = [];
       if (priorText !== null) {
@@ -1180,6 +1189,7 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
           if (prior !== null && typeof prior === "object") {
             priorComplete = prior.complete === true;
             priorNoNative = prior.noNative === true;
+            priorReceiptEvidence = prior.receiptEvidence === true;
             if (Array.isArray(prior.sources)) {
               priorSources = prior.sources.filter(
                 (value): value is string => typeof value === "string",
@@ -1196,7 +1206,12 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
         }
       }
 
-      if (!force && priorComplete && priorNoNative === noNative) {
+      if (
+        !force &&
+        priorComplete &&
+        priorNoNative === noNative &&
+        (!receiptEvidence || priorReceiptEvidence)
+      ) {
         const result = enrichWallet(store, {
           network,
           wallet,
@@ -1206,6 +1221,7 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
           methodLabels,
           persist: false,
           nativeTransfers: [],
+          receiptEvidence,
         });
         allRecords.push(...result.records);
         rows.push({
@@ -1272,6 +1288,7 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
           prices,
           methodLabels,
           nativeTransfers,
+          receiptEvidence,
         });
         allRecords.push(...result.records);
         rows.push({
@@ -1292,6 +1309,7 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
             JSON.stringify({
               complete,
               noNative,
+              receiptEvidence,
               at: nowSec,
               records: result.records.length,
               updatedTrades: result.updatedTrades,
@@ -1321,6 +1339,7 @@ async function runEnrich(network: Network, flags: Record<string, string>): Promi
             JSON.stringify({
               complete: false,
               noNative,
+              receiptEvidence,
               at: nowSec,
               records: 0,
               updatedTrades: 0,
@@ -1507,6 +1526,7 @@ export async function main(argv: string[]): Promise<number> {
           "no-native",
           "decode-methods",
           "method-cache",
+          "receipt-evidence",
         ]);
         const network = requireNetwork(flags);
         await runEnrich(network, flags);

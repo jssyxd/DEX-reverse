@@ -29,7 +29,14 @@
       "runnable": true,
       "requiresEnv": [],
       "fields": ["address", "label", "pnlUsd", "roiPct", "volumeUsd", "winRate", "tradeCount", "sourceUrl"],
-      "caveats": "Undocumented public Binance Web3 BAPI, no auth (verified 2026-12-17: code 000000, data.data rows). Request is fixed to Solana chainId=CT_501, period=30d, pageNo=0, pageSize=20 (API cap); no pagination loop in this adapter. Fields observed: address, addressLabel, realizedPnl, realizedPnlPercent, totalVolume, winRate, totalTxCnt. Endpoint may change without notice; respect Binance terms and rate limits.",
+      "caveats": "Undocumented public Binance Web3 BAPI, no auth (verified 2026-12-17: code 000000, data.data rows). Solana chainId=CT_501, period=30d, pageNo start 0, pageSize 20 (API cap); manifest paginates pageNo 0..2 (page 0 live-verified; later pages follow the documented pageNo param and duplicates are merged). Fields observed: address, addressLabel, realizedPnl, realizedPnlPercent, totalVolume, winRate, totalTxCnt. Endpoint may change without notice; respect Binance terms and rate limits.",
+      "pagination": {
+        "pageParam": "pageNo",
+        "start": 0,
+        "pageSizeParam": "pageSize",
+        "pageSize": 20,
+        "maxPages": 3
+      },
       "verified": true,
       "jsonPath": "data.data",
       "mapping": {
@@ -53,7 +60,14 @@
       "runnable": true,
       "requiresEnv": [],
       "fields": ["address", "label", "pnlUsd", "roiPct", "volumeUsd", "winRate", "tradeCount", "sourceUrl"],
-      "caveats": "Undocumented public Binance Web3 BAPI, no auth (verified 2026-12-17: code 000000, same data.data schema). Fixed to BSC chainId=56, period=30d, pageNo=0, pageSize=20; no pagination loop. Endpoint may change without notice; respect Binance terms and rate limits.",
+      "caveats": "Undocumented public Binance Web3 BAPI, no auth (verified 2026-12-17: code 000000, same data.data schema). BSC chainId=56, period=30d, pageNo start 0, pageSize 20; manifest paginates pageNo 0..2 (page 0 live-verified; later pages follow the documented pageNo param and duplicates are merged). Endpoint may change without notice; respect Binance terms and rate limits.",
+      "pagination": {
+        "pageParam": "pageNo",
+        "start": 0,
+        "pageSizeParam": "pageSize",
+        "pageSize": 20,
+        "maxPages": 3
+      },
       "verified": true,
       "jsonPath": "data.data",
       "mapping": {
@@ -77,7 +91,14 @@
       "runnable": true,
       "requiresEnv": [],
       "fields": ["address", "label", "pnlUsd", "roiPct", "volumeUsd", "winRate", "tradeCount", "sourceUrl"],
-      "caveats": "Undocumented public Binance Web3 BAPI, no auth (verified 2026-12-17: code 000000, same data.data schema). Fixed to Base chainId=8453, period=30d, pageNo=0, pageSize=20; no pagination loop. Endpoint may change without notice; respect Binance terms and rate limits.",
+      "caveats": "Undocumented public Binance Web3 BAPI, no auth (verified 2026-12-17: code 000000, same data.data schema). Base chainId=8453, period=30d, pageNo start 0, pageSize 20; manifest paginates pageNo 0..2 (page 0 live-verified; later pages follow the documented pageNo param and duplicates are merged). Endpoint may change without notice; respect Binance terms and rate limits.",
+      "pagination": {
+        "pageParam": "pageNo",
+        "start": 0,
+        "pageSizeParam": "pageSize",
+        "pageSize": 20,
+        "maxPages": 3
+      },
       "verified": true,
       "jsonPath": "data.data",
       "mapping": {
@@ -101,7 +122,14 @@
       "runnable": true,
       "requiresEnv": [],
       "fields": ["address", "label", "pnlUsd", "roiPct", "volumeUsd", "winRate", "tradeCount", "sourceUrl"],
-      "caveats": "Undocumented public Binance Web3 BAPI, no auth (verified 2026-12-17: code 000000, same data.data schema). Fixed to Ethereum chainId=1, period=30d, pageNo=0, pageSize=20; no pagination loop. Endpoint may change without notice; respect Binance terms and rate limits.",
+      "caveats": "Undocumented public Binance Web3 BAPI, no auth (verified 2026-12-17: code 000000, same data.data schema). Ethereum chainId=1, period=30d, pageNo start 0, pageSize 20; manifest paginates pageNo 0..2 (page 0 live-verified; later pages follow the documented pageNo param and duplicates are merged). Endpoint may change without notice; respect Binance terms and rate limits.",
+      "pagination": {
+        "pageParam": "pageNo",
+        "start": 0,
+        "pageSizeParam": "pageSize",
+        "pageSize": 20,
+        "maxPages": 3
+      },
       "verified": true,
       "jsonPath": "data.data",
       "mapping": {
@@ -396,6 +424,104 @@
       "caveats": "Author/export your own Dune query to CSV or JSON (GET /api/v1/query/{query_id}/results/csv with header X-DUNE-API-KEY from env DUNE_API_KEY; credits/billing apply), then load with --input and a --config mapping. No query is preconfigured; schema varies per query. See docs/sourcing.md and config/sourcing-dune-example.json.",
       "verified": false,
       "notes": "CSV/JSON export of user-authored leaderboard queries; no stored key."
+    },
+    {
+      "id": "nansen-smart-money",
+      "platform": "Nansen Smart Money PnL Leaderboard API",
+      "network": "multi",
+      "kind": "json-api",
+      "url": "https://api.nansen.ai/api/v1/smart-money/pnl-leaderboard",
+      "runnable": false,
+      "requiresEnv": ["NANSEN_API_KEY"],
+      "headersEnv": {
+        "api-key": "NANSEN_API_KEY"
+      },
+      "method": "POST",
+      "fields": ["address", "label", "pnlUsd", "roiPct", "winRate", "tradeCount", "sourceUrl"],
+      "caveats": "Keyed API documented in research/leaderboard-datasets.md (POST https://api.nansen.ai/api/v1/smart-money/pnl-leaderboard; header api-key from env NANSEN_API_KEY, or x402 pay-per-call). Listed schema from docs (address/address_label/total_pnl_usd/avg_trade_roi/win_rate/n_trades) is NOT live-verified here; request body/timeframe and pagination (up to 1,000/page) are not wired, so runnable is false. Terms restrict use: internal use only, no redistribution/ML training, attribution required; 5 credits/call.",
+      "verified": false,
+      "notes": "Keyed entry only; add body/jsonPath/mapping after live verification with a key."
+    },
+    {
+      "id": "nansen-hyperliquid",
+      "platform": "Nansen Hyperliquid Address Leaderboard API",
+      "network": "unknown",
+      "kind": "json-api",
+      "url": "https://api.nansen.ai/api/v1/perp-leaderboard",
+      "runnable": false,
+      "requiresEnv": ["NANSEN_API_KEY"],
+      "headersEnv": {
+        "api-key": "NANSEN_API_KEY"
+      },
+      "method": "POST",
+      "fields": ["address", "label", "pnlUsd", "roiPct", "volumeUsd", "tradeCount", "sourceUrl"],
+      "caveats": "Keyed API documented in research/leaderboard-datasets.md (POST https://api.nansen.ai/api/v1/perp-leaderboard; header api-key from env NANSEN_API_KEY). Hyperliquid perps only; documented fields trader_address/trader_address_label/total_pnl/roi/volume_usd/total_trades, EVM-format accounts map to unknown. NOT live-verified here; date.from/date.to body and pagination are not wired, so runnable is false. Same Nansen terms (internal use, no redistribution/ML training, attribution).",
+      "verified": false,
+      "notes": "Keyed entry only; body/jsonPath/mapping need live verification."
+    },
+    {
+      "id": "solanatracker-api",
+      "platform": "SolanaTracker Top Traders Leaderboard API",
+      "network": "solana",
+      "kind": "json-api",
+      "url": "https://data.solanatracker.io/v2/pnl/leaderboard/top",
+      "runnable": false,
+      "requiresEnv": ["SOLANATRACKER_API_KEY"],
+      "headersEnv": {
+        "x-api-key": "SOLANATRACKER_API_KEY"
+      },
+      "fields": ["address", "label", "pnlUsd", "roiPct", "volumeUsd", "winRate", "tradeCount", "sourceUrl"],
+      "caveats": "Keyed API documented in research/leaderboard-datasets.md (GET https://data.solanatracker.io/v2/pnl/leaderboard/top with x-api-key from env SOLANATRACKER_API_KEY; days=1/7/30/90). Documented response uses traders[].wallet and period.realized/volume/roi/winRate plus counts.trades; schema is NOT live-verified here and query params/jsonPath/mapping are not wired, so runnable is false. Respect SolanaTracker terms/rate limits; the existing HTML entry solanatracker-pnl remains the verified source.",
+      "verified": false,
+      "notes": "Keyed API entry awaiting a live key check."
+    },
+    {
+      "id": "vybe-top-traders",
+      "platform": "Vybe Network Top Traders API",
+      "network": "solana",
+      "kind": "json-api",
+      "url": "https://api.vybenetwork.xyz/v4/wallets/top-traders",
+      "runnable": false,
+      "requiresEnv": ["VYBE_API_KEY"],
+      "headersEnv": {
+        "X-API-Key": "VYBE_API_KEY"
+      },
+      "fields": ["address", "label", "pnlUsd", "roiPct", "volumeUsd", "winRate", "tradeCount", "sourceUrl"],
+      "caveats": "Keyed API documented in research/leaderboard-datasets.md (GET https://api.vybenetwork.xyz/v4/wallets/top-traders with X-API-Key from env VYBE_API_KEY; resolution=1d/7d/30d, limit/page, sort fields). Schema and resolution support are NOT live-verified here; query params/jsonPath/mapping are not wired, so runnable is false. Free tier documents 25,000 credits/month, 60 RPM; this endpoint costs 50 credits/call.",
+      "verified": false,
+      "notes": "Keyed API entry awaiting a live key check."
+    },
+    {
+      "id": "birdeye-wallet-api",
+      "platform": "Birdeye Wallet Leaderboard API",
+      "network": "multi",
+      "kind": "json-api",
+      "url": "https://public-api.birdeye.so/wallet/v2/leaderboard",
+      "runnable": false,
+      "requiresEnv": ["BIRDEYE_API_KEY"],
+      "headersEnv": {
+        "X-API-KEY": "BIRDEYE_API_KEY"
+      },
+      "fields": ["address", "label", "pnlUsd", "volumeUsd", "tradeCount", "sourceUrl"],
+      "caveats": "Keyed API documented in research/leaderboard-web.md: GET https://public-api.birdeye.so/wallet/v2/leaderboard needs X-API-KEY (env BIRDEYE_API_KEY) and a paid plan; the old /trader-board page returned 404 on 2026-12-17. Endpoint/query parameters and response schema were NOT live-verified with a key, so runnable is false and no mapping is claimed. Existing manual entry birdeye remains for curation.",
+      "verified": false,
+      "notes": "Keyed API entry awaiting plan access and schema verification."
+    },
+    {
+      "id": "okx-smart-money-api",
+      "platform": "OKX Onchain OS Smart Money Leaderboard API",
+      "network": "multi",
+      "kind": "json-api",
+      "url": "https://web3.okx.com/api/v6/dex/market/leaderboard/list",
+      "runnable": false,
+      "requiresEnv": ["OKX_API_KEY", "OKX_API_SECRET", "OKX_API_PASSPHRASE"],
+      "headersEnv": {
+        "OK-ACCESS-KEY": "OKX_API_KEY"
+      },
+      "fields": ["address", "label", "pnlUsd", "roiPct", "volumeUsd", "winRate", "tradeCount", "sourceUrl"],
+      "caveats": "Keyed API documented in research/leaderboard-datasets.md (GET https://web3.okx.com/api/v6/dex/market/leaderboard/list with chainIndex/timeFrame; HMAC-signed OK-ACCESS-SIGN/TIMESTAMP/PASSPHRASE required in addition to OK-ACCESS-KEY). Plain header passthrough cannot sign requests, response schema was NOT live-verified, and the public web page API returned HTTP 402 x402 earlier; runnable is false. Use the verified HTML entry okx-copy-trade-solana instead. Docs: https://web3.okx.com/onchainos/dev-docs/market/market-signal-leaderboard-list .",
+      "verified": false,
+      "notes": "Keyed API entry; needs HMAC request signing, not just static headers."
     },
     {
       "id": "solscan",

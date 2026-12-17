@@ -97,3 +97,20 @@ exits `1` with a clear error naming the ambiguity and asking for `--wallet
 closed in `finally`, so a failed run leaves the database usable. Resolved
 wallets (explicit or transaction `from`) are persisted; re-running the same
 transaction updates the single row.
+
+## Consumer: `recon enrich --receipt-evidence`
+
+With the opt-in `--receipt-evidence` flag, `tools/recon.ts enrich` reads persisted
+`swap_evidence` for each trade's `(network, txHash, wallet)` and applies a conservative
+USD fallback after normal stable/series/swap-implied pricing:
+
+- only still-null leg USD values are filled (`usdSource: "receipt_evidence"`);
+- evidence must be a successful two-leg swap with an exchange rate;
+- network, wallet, direction, token identity (EVM address/native zero address/Solana
+  mint), base-unit amount and human decimal amount must match;
+- mismatches or ambiguity never fill and record a `receiptEvidence` record with
+  `status: "not_filled"` and a reason (`token_mismatch`, `amount_mismatch`,
+  `decimals_mismatch`, `evidence_ambiguous`, `usd_already_present`, etc.).
+
+The CLI cursor records whether receipt evidence was enabled, so turning it on reprocesses
+previously complete wallets once; reruns remain idempotent.

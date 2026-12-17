@@ -9,10 +9,17 @@ import type {
   AddressKind,
   FieldMapping,
   FileSourceConfig,
+  HtmlTableConfig,
+  HtmlTableField,
+  JsonApiPagination,
   ManifestNetwork,
   SourceKind,
   SourceManifest,
   SourceManifestEntry,
+} from "./types";
+import {
+  HTML_TABLE_FIELDS,
+  JSON_API_PAGINATION_MAX_PAGES,
 } from "./types";
 
 export class ManifestError extends Error {}
@@ -88,6 +95,88 @@ function parseHeadersEnv(value: unknown, label: string): Record<string, string> 
   return result;
 }
 
+function parseHtmlTableConfig(value: unknown, label: string): HtmlTableConfig | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value) || Array.isArray(value)) {
+    throw new ManifestError(`${label} must be an object mapping canonical fields to header names or column indexes`);
+  }
+  const allowed = new Set<string>(HTML_TABLE_FIELDS);
+  const result: HtmlTableConfig = {};
+  for (const [field, raw] of Object.entries(value)) {
+    if (!allowed.has(field)) {
+      throw new ManifestError(`${label} has unknown field "${field}"`);
+    }
+    if (typeof raw === "number") {
+      if (!Number.isInteger(raw) || raw < 0) {
+        throw new ManifestError(`${label}.${field} column index must be a non-negative integer`);
+      }
+      result[field as HtmlTableField] = raw;
+    } else if (typeof raw === "string") {
+      if (raw.trim() === "") {
+        throw new ManifestError(`${label}.${field} header name must be a non-empty string`);
+      }
+      result[field as HtmlTableField] = raw.trim();
+    } else {
+      throw new ManifestError(`${label}.${field} must be a header name or column index`);
+    }
+  }
+  if (result.address === undefined) {
+    throw new ManifestError(`${label}.address is required for table extraction`);
+  }
+  return result;
+}
+
+function parsePagination(value: unknown, label: string): JsonApiPagination | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value) || Array.isArray(value)) {
+    throw new ManifestError(`${label} must be an object`);
+  }
+  const allowed = new Set([
+    "pageParam",
+    "start",
+    "pageSizeParam",
+    "pageSize",
+    "maxPages",
+    "hasMorePath",
+  ]);
+  for (const key of Object.keys(value)) {
+    if (!allowed.has(key)) throw new ManifestError(`${label} has unknown field "${key}"`);
+  }
+  const pageParam = requireString(value.pageParam, `${label}.pageParam`);
+  const result: JsonApiPagination = { pageParam };
+  if (value.start !== undefined) {
+    if (!Number.isInteger(value.start) || (value.start as number) < 0) {
+      throw new ManifestError(`${label}.start must be a non-negative integer`);
+    }
+    result.start = value.start as number;
+  }
+  if (value.pageSizeParam !== undefined) {
+    result.pageSizeParam = optionalString(value.pageSizeParam, `${label}.pageSizeParam`);
+  }
+  if (value.pageSize !== undefined) {
+    if (!Number.isInteger(value.pageSize) || (value.pageSize as number) <= 0) {
+      throw new ManifestError(`${label}.pageSize must be a positive integer`);
+    }
+    result.pageSize = value.pageSize as number;
+  }
+  if (value.maxPages !== undefined) {
+    if (
+      !Number.isInteger(value.maxPages) ||
+      (value.maxPages as number) < 1 ||
+      (value.maxPages as number) > JSON_API_PAGINATION_MAX_PAGES
+    ) {
+      throw new ManifestError(
+        `${label}.maxPages must be an integer between 1 and ${JSON_API_PAGINATION_MAX_PAGES}`,
+      );
+    }
+    result.maxPages = value.maxPages as number;
+  }
+  if (value.hasMorePath !== undefined) {
+    result.hasMorePath = optionalString(value.hasMorePath, `${label}.hasMorePath`);
+  }
+  return result;
+}
+
 function parseEntry(raw: unknown, index: number): SourceManifestEntry {
   const prefix = `sources[${index}]`;
   if (!isRecord(raw)) throw new ManifestError(`${prefix} must be an object`);
@@ -108,6 +197,8 @@ function parseEntry(raw: unknown, index: number): SourceManifestEntry {
   const jsonPath = optionalString(raw.jsonPath, `${prefix}.jsonPath`);
   const mapping = parseManifestMapping(raw.mapping, `${prefix}.mapping`);
   const headersEnv = parseHeadersEnv(raw.headersEnv, `${prefix}.headersEnv`);
+  const table = parseHtmlTableConfig(raw.table, `${prefix}.table`);
+  const pagination = parsePagination(raw.pagination, `${prefix}.pagination`);
   const notes = optionalString(raw.notes, `${prefix}.notes`);
   let addressKind: AddressKind | undefined;
   if (raw.addressKind !== undefined) {
@@ -163,21 +254,24 @@ function parseEntry(raw: unknown, index: number): SourceManifestEntry {
   }
   if (kind === "json-api" && runnable) {
     if (url === undefined) throw new ManifestError(`${prefix}.url is required for runnable json-api`);
-    if (headersEnv === undefined && requiresEnv.length > 0) {
-      // Allowed: requiresEnv may document non-header requirements, but a
-      // runnable source with required env should name where each is used.
-      throw new ManifestError(
-        `${prefix}.headersEnv is required when requiresEnv is non-empty for a runnable json-api`,
-      );
-    }
   }
   if (kind === "html" && runnable) {
     if (url === undefined) throw new ManifestError(`${prefix}.url is required for runnable html`);
-    if (headersEnv === undefined && requiresEnv.length > 0) {
-      throw new ManifestError(
-        `${prefix}.headersEnv is required when requiresEnv is non-empty for a runnable html`,
-      );
-    }
+  }
+  if (
+    (kind === "json-api" || kind === "html") &&
+    requiresEnv.length > 0 &&
+    headersEnv === undefined
+  ) {
+    throw new ManifestError(
+      `${prefix}.headersEnv is required when requiresEnv is non-empty for a ${kind}`,
+    );
+  }
+  if (pagination !== undefined && kind !== "json-api") {
+    throw new ManifestError(`${prefix}.pagination is only supported for json-api sources`);
+  }
+  if (table !== undefined && kind !== "html") {
+    throw new ManifestError(`${prefix}.table is only supported for html sources`);
   }
   if (kind === "html" && addressKind !== undefined) {
     if (network === "solana" && addressKind === "evm") {
@@ -223,6 +317,8 @@ function parseEntry(raw: unknown, index: number): SourceManifestEntry {
   if (confidence !== undefined) entry.confidence = confidence;
   if (method !== undefined) entry.method = method;
   if (raw.body !== undefined) entry.body = raw.body;
+  if (pagination !== undefined) entry.pagination = pagination;
+  if (table !== undefined) entry.table = table;
   if (notes !== undefined) entry.notes = notes;
   return entry;
 }

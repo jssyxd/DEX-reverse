@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CliError, main, parseCliArgs, type CliDeps } from "../tools/leaderboard";
@@ -152,7 +152,25 @@ describe("leaderboard CLI arguments", () => {
     expect(parsed.requireVerified).toBe(true);
     expect(parsed.out).toBe("out");
 
+    const cached = parseCliArgs([
+      "--input",
+      "a.csv",
+      "--cache-dir",
+      "cache",
+      "--cache-ttl-seconds",
+      "120",
+    ]);
+    expect(cached.cacheDir).toBe("cache");
+    expect(cached.cacheTtlSeconds).toBe(120);
+    expect(parseCliArgs(["--input", "a.csv"]).cacheTtlSeconds).toBe(3600);
+
     expect(() => parseCliArgs(["--unknown"])).toThrow(CliError);
+    expect(() => parseCliArgs(["--cache-ttl-seconds", "10"])).toThrow(
+      /requires --cache-dir/,
+    );
+    expect(() =>
+      parseCliArgs(["--cache-dir", "cache", "--cache-ttl-seconds", "-1"]),
+    ).toThrow(/non-negative integer/);
     expect(() => parseCliArgs(["--input"])).toThrow(/missing value/);
     expect(() => parseCliArgs(["--min-score", "101"])).toThrow(/between 0 and 100/);
     expect(() => parseCliArgs(["--min-trades", "1.5"])).toThrow(/integer/);
@@ -348,6 +366,9 @@ describe("leaderboard CLI end-to-end", () => {
       minPnlUsd: null,
       minVolumeUsd: null,
       minTrades: null,
+      minOnchainPnlUsd: null,
+      minOnchainTrades: null,
+      requireOnchain: false,
       requireVerified: false,
     });
     expect(summary.sources).toHaveLength(2);
@@ -811,5 +832,180 @@ describe("leaderboard CLI end-to-end", () => {
     expect(result.code).toBe(1);
     expect(result.stdout).toBe("");
     expect(result.stderr).toContain("url is required for runnable html");
+  });
+
+  test("caches manifest fetches across runs without secrets and refetches after TTL", async () => {
+    const dir = makeTempDir();
+    const manifestPath = join(dir, "manifest.json");
+    const cacheDir = join(dir, "cache");
+    const out = join(dir, "out");
+    const url = "https://api.example.test/leaderboard";
+    writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        version: 1,
+        sources: [
+          {
+            id: "api-cache",
+            platform: "Cached API",
+            network: "eth",
+            kind: "json-api",
+            url,
+            runnable: true,
+            requiresEnv: ["CACHE_API_TOKEN"],
+            headersEnv: { Authorization: "CACHE_API_TOKEN" },
+            jsonPath: "data.rows",
+            mapping: { address: "wallet", pnlUsd: "pnl" },
+            fields: ["address", "pnlUsd"],
+            caveats: "Fixture endpoint used to prove response caching.",
+            verified: true,
+          },
+        ],
+      }),
+      "utf8",
+    );
+    let now = 5_000_000;
+    const fetchCalls: string[] = [];
+    const mockFetch = (async (input: string | URL | Request) => {
+      fetchCalls.push(String(input));
+      return new Response(
+        JSON.stringify({ data: { rows: [{ wallet: EVM_A_UPPER, pnl: 42 }] } }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+    const deps = {
+      fetch: mockFetch,
+      env: { CACHE_API_TOKEN: "cli-cache-secret" },
+      now: () => now,
+    };
+    const args = [
+      "--manifest",
+      manifestPath,
+      "--cache-dir",
+      cacheDir,
+      "--cache-ttl-seconds",
+      "60",
+      "--out",
+      out,
+    ];
+    const first = await runCli(args, deps);
+    expect(first.code).toBe(0);
+    expect(fetchCalls).toHaveLength(1);
+    const firstSummary = stdoutSummary(first.stdout);
+    expect(firstSummary.counts.candidatesFromSources).toBe(1);
+
+    const cacheFiles = readdirSync(cacheDir);
+    expect(cacheFiles).toHaveLength(1);
+    const cacheText = readFileSync(join(cacheDir, cacheFiles[0]!), "utf8");
+    expect(cacheText).not.toContain("cli-cache-secret");
+    expect(cacheText).not.toContain("Authorization");
+    expect(cacheText).not.toContain("CACHE_API_TOKEN");
+
+    const offlineFetch = (async () => {
+      throw new Error("network disabled in test");
+    }) as unknown as typeof fetch;
+    const second = await runCli(args, { ...deps, fetch: offlineFetch });
+    expect(second.code).toBe(0);
+    expect(stdoutSummary(second.stdout).counts.candidatesFromSources).toBe(1);
+    expect(readFileSync(join(out, "candidates.jsonl"), "utf8")).toContain(EVM_A);
+
+    now += 61_000;
+    const third = await runCli(args, deps);
+    expect(third.code).toBe(0);
+    expect(fetchCalls).toHaveLength(2);
+  });
+
+  test("wires html table config and pagination from a manifest in mocked runs", async () => {
+    const dir = makeTempDir();
+    const manifestPath = join(dir, "manifest.json");
+    const out = join(dir, "out");
+    const tableUrl = "https://html.example.test/table";
+    const pagedUrl = "https://api.example.test/paged";
+    writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        version: 1,
+        sources: [
+          {
+            id: "html-table",
+            platform: "HTML Table",
+            network: "eth",
+            kind: "html",
+            url: tableUrl,
+            runnable: true,
+            requiresEnv: [],
+            addressKind: "evm",
+            table: { rank: "Rank", address: "Wallet", pnlUsd: "PnL", label: "Name" },
+            fields: ["address", "rank", "pnlUsd", "label"],
+            caveats: "Fixture SSR table with metric columns.",
+            verified: true,
+            confidence: 0.7,
+          },
+          {
+            id: "api-paged",
+            platform: "Paged API",
+            network: "eth",
+            kind: "json-api",
+            url: pagedUrl,
+            runnable: true,
+            requiresEnv: [],
+            jsonPath: "rows",
+            mapping: { address: "wallet", pnlUsd: "pnl" },
+            pagination: { pageParam: "page", start: 0, maxPages: 2 },
+            fields: ["address", "pnlUsd"],
+            caveats: "Fixture paginated JSON endpoint with two pages.",
+            verified: true,
+          },
+        ],
+      }),
+      "utf8",
+    );
+    const calls: string[] = [];
+    const mockFetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      calls.push(url);
+      if (url === tableUrl) {
+        return new Response(
+          `<table><tr><th>Rank</th><th>Wallet</th><th>PnL</th><th>Name</th></tr>
+           <tr><td>1</td><td>${EVM_A}</td><td>$900</td><td>Alice</td></tr></table>`,
+          { status: 200, headers: { "content-type": "text/html" } },
+        );
+      }
+      const page = new URL(url).searchParams.get("page");
+      return new Response(
+        JSON.stringify({
+          rows: page === "0" ? [{ wallet: EVM_B, pnl: 10 }] : [],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }) as typeof fetch;
+
+    const result = await runCli(["--manifest", manifestPath, "--out", out], {
+      fetch: mockFetch,
+      env: {},
+    });
+    expect(result.code).toBe(0);
+    expect(calls).toHaveLength(3);
+    expect(calls.filter((url) => url.startsWith(pagedUrl))).toHaveLength(2);
+    expect(calls[1]).toContain("page=0");
+    const summary = stdoutSummary(result.stdout);
+    expect(summary.counts).toEqual({
+      candidatesFromSources: 2,
+      mergedCandidates: 2,
+      selectedCandidates: 2,
+      rowErrors: 0,
+      sourceErrors: 0,
+    });
+    const lines = readFileSync(join(out, "candidates.jsonl"), "utf8").trim().split("\n");
+    const parsed = lines.map((line) => JSON.parse(line)) as Array<{
+      canonicalId: string;
+      pnlUsd?: number;
+      label?: string;
+      rank?: number;
+    }>;
+    const tableCandidate = parsed.find(
+      (candidate) => candidate.canonicalId === `eth:${EVM_A}`,
+    )!;
+    expect(tableCandidate).toMatchObject({ pnlUsd: 900, label: "Alice", rank: 1 });
   });
 });

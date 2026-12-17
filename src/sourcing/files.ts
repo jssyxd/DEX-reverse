@@ -5,6 +5,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { SCORE_FORMULA } from "./merge";
+import { ONCHAIN_SCORE_FORMULA } from "./ledger-join";
 import {
   TIER_NAMES,
   type MergedCandidate,
@@ -61,6 +62,10 @@ export function renderReportMarkdown(artifacts: OutputArtifacts): string {
   }
   lines.push("");
   lines.push(`Manifest: ${summary.manifest === null ? "none" : `\`${summary.manifest}\``}`, "");
+  lines.push(
+    `Ledger: ${summary.ledger === undefined || summary.ledger === null ? "none" : `\`${summary.ledger.path}\` (wallets=${String(summary.ledger.wallets)}, matched=${String(summary.ledger.matched)}, skipped=${String(summary.ledger.skipped)})`}`,
+    "",
+  );
 
   lines.push("## Filters", "");
   const filters = summary.filters;
@@ -69,6 +74,13 @@ export function renderReportMarkdown(artifacts: OutputArtifacts): string {
   lines.push(`- min-pnl-usd: ${filters.minPnlUsd === null ? "none" : String(filters.minPnlUsd)}`);
   lines.push(`- min-volume-usd: ${filters.minVolumeUsd === null ? "none" : String(filters.minVolumeUsd)}`);
   lines.push(`- min-trades: ${filters.minTrades === null ? "none" : String(filters.minTrades)}`);
+  lines.push(
+    `- min-onchain-pnl-usd: ${filters.minOnchainPnlUsd === undefined || filters.minOnchainPnlUsd === null ? "none" : String(filters.minOnchainPnlUsd)}`,
+  );
+  lines.push(
+    `- min-onchain-trades: ${filters.minOnchainTrades === undefined || filters.minOnchainTrades === null ? "none" : String(filters.minOnchainTrades)}`,
+  );
+  lines.push(`- require-onchain: ${filters.requireOnchain === true ? "yes" : "no"}`);
   lines.push(`- require-verified: ${filters.requireVerified ? "yes" : "no"}`, "");
 
   lines.push("## Counts", "");
@@ -127,8 +139,8 @@ export function renderReportMarkdown(artifacts: OutputArtifacts): string {
     const top = candidates.slice(0, 25);
     lines.push(`Showing ${String(top.length)} of ${String(candidates.length)} selected candidates.`, "");
     lines.push(
-      "| # | Candidate | Score | PnL USD | ROI % | Volume USD | Win rate | Trades | Rank | Sources |",
-      "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+      "| # | Candidate | Score | Claimed PnL USD | On-chain PnL USD | On-chain trades | ROI % | Volume USD | Win rate | Trades | Rank | Sources |",
+      "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |",
     );
     top.forEach((candidate, index) => {
       lines.push(
@@ -137,6 +149,10 @@ export function renderReportMarkdown(artifacts: OutputArtifacts): string {
           `\`${escapeCell(candidate.canonicalId)}\``,
           fixed(candidate.score, 2),
           candidate.pnlUsd === undefined ? "-" : fixed(candidate.pnlUsd, 2),
+          candidate.onchain === undefined || candidate.onchain.realizedPnlUsd === null
+            ? "-"
+            : fixed(candidate.onchain.realizedPnlUsd, 2),
+          candidate.onchain === undefined ? "-" : String(candidate.onchain.trades),
           candidate.roiPct === undefined ? "-" : fixed(candidate.roiPct, 2),
           candidate.volumeUsd === undefined ? "-" : fixed(candidate.volumeUsd, 2),
           candidate.winRate === undefined ? "-" : `${fixed(candidate.winRate * 100, 2)}%`,
@@ -174,6 +190,7 @@ export function renderReportMarkdown(artifacts: OutputArtifacts): string {
 
   lines.push("## Scoring", "");
   lines.push(SCORE_FORMULA, "");
+  lines.push(ONCHAIN_SCORE_FORMULA, "");
   lines.push(
     "- Deduplication key: `(network, address)`.",
     "- Metrics are combined per field (max for PnL/ROI/volume/win-rate/trades, min for rank); they are never summed across incompatible sources.",

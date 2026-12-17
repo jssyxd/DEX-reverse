@@ -135,3 +135,18 @@ Rules:
   copyability, not just claimed PnL).
 - More social extraction (Telegram public previews, Reddit markdown tables, GitHub lists)
   as local CSV/JSON exports via `--input`; do not automate login-gated platforms.
+
+## 5. Round 6 status (2026-12-17)
+
+- Implemented bounded JSON-API pagination (Binance `pageNo` 0..2), optional
+  HTTP cache (`--cache-dir`/`--cache-ttl-seconds`, secrets never stored), HTML
+  table metric extraction (`table` manifest config), and keyed-source manifest
+  entries (`runnable: false` until live-verified).
+- Implemented ledger join (`--ledger`, `--min-onchain-pnl-usd`,
+  `--min-onchain-trades`, `--require-onchain`): verified FIFO ledger PnL/win-rate/
+  trade evidence is joined by `(network,address)` and combined 50/50 with claimed
+  source score; unmatched candidates are unchanged.
+- Added social/community export examples (`examples/sourcing/`) and
+  `docs/sourcing-social-workflow.md` for Telegram/Reddit/GitHub/Dune exports.
+- Still open: Hyperliquid 40MB range/chunk caching; live HTML table configs after
+  layout verification; keyed request bodies/signatures (OKX HMAC etc.).

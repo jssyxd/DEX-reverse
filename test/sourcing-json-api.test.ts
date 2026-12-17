@@ -1,14 +1,31 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   fetchJsonApiSource,
   JsonApiError,
   parseJsonApiPayload,
 } from "../src/sourcing/json-api-adapter";
+import { cacheKey } from "../src/sourcing/http-cache";
 import type { JsonApiSpec } from "../src/sourcing/types";
 
 const EVM_A = "0x5b43453fce04b92e190f391a83136bfbecedefd1";
 const EVM_A_UPPER = "0x5B43453FCE04B92E190F391A83136BFBECEDEFD1";
 const SOL_A = "So11111111111111111111111111111111111111112";
+const EVM_B = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "sourcing-json-api-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
 function makeSpec(overrides: Partial<JsonApiSpec> = {}): JsonApiSpec {
   return {
@@ -238,5 +255,280 @@ describe("JSON API fetch adapter", () => {
     await expect(fetchJsonApiSource(makeSpec(), { fetch: fetchImpl, env: {} })).rejects.toThrow(
       /request failed for api-src: connection refused/,
     );
+  });
+});
+
+describe("JSON API pagination", () => {
+  test("walks bounded query-parameter pages, sets pageSize, and stops on an empty page", async () => {
+    const pages: Record<string, unknown[]> = {
+      "0": [
+        { address: EVM_A, network: "eth" },
+        { address: EVM_B, network: "eth" },
+      ],
+      "1": [{ address: SOL_A, network: "solana" }],
+      "2": [],
+    };
+    const { fetch, calls } = mockFetch((call) => {
+      const page = new URL(call.url).searchParams.get("page") ?? "";
+      return new Response(JSON.stringify({ rows: pages[page] ?? [] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    const spec = makeSpec({
+      url: "https://api.example.test/leaderboard?chain=eth&pageSize=5",
+      jsonPath: "rows",
+      pagination: {
+        pageParam: "page",
+        start: 0,
+        pageSizeParam: "pageSize",
+        pageSize: 10,
+        maxPages: 5,
+      },
+    });
+    const result = await fetchJsonApiSource(spec, { fetch, env: {} });
+    expect(result.errors).toEqual([]);
+    expect(result.candidates.map((candidate) => candidate.address)).toEqual([
+      EVM_A,
+      EVM_B,
+      SOL_A,
+    ]);
+    expect(calls).toHaveLength(3);
+    expect(calls.map((call) => new URL(call.url).searchParams.get("page"))).toEqual([
+      "0",
+      "1",
+      "2",
+    ]);
+    for (const call of calls) {
+      const params = new URL(call.url).searchParams;
+      expect(params.get("pageSize")).toBe("10");
+      expect(params.get("chain")).toBe("eth");
+    }
+  });
+
+  test("respects maxPages, stops on hasMorePath false, and records page errors", async () => {
+    const { fetch, calls } = mockFetch((call) => {
+      const page = Number(new URL(call.url).searchParams.get("page"));
+      if (page === 0) {
+        return new Response(
+          JSON.stringify({
+            data: { rows: [{ address: EVM_A, network: "eth" }], hasMore: true },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (page === 1) {
+        return new Response(
+          JSON.stringify({
+            data: { rows: [{ address: EVM_B, network: "eth" }], hasMore: false },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ data: { rows: [], hasMore: true } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    const spec = makeSpec({
+      url: "https://api.example.test/rows",
+      jsonPath: "data.rows",
+      pagination: { pageParam: "page", maxPages: 10, hasMorePath: "data.hasMore" },
+    });
+    const result = await fetchJsonApiSource(spec, { fetch, env: {} });
+    expect(result.candidates).toHaveLength(2);
+    expect(calls).toHaveLength(2);
+
+    const capped = mockFetch(
+      (call) =>
+        new Response(
+          JSON.stringify([{ address: EVM_A, network: "eth", page: call.url }]),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+    );
+    const cappedResult = await fetchJsonApiSource(
+      makeSpec({ pagination: { pageParam: "p", maxPages: 200 } }),
+      { fetch: capped.fetch, env: {} },
+    );
+    expect(cappedResult.candidates).toHaveLength(50);
+    expect(capped.calls).toHaveLength(50);
+
+    const missingPage = mockFetch(() => new Response(JSON.stringify({}), { status: 200 }));
+    const missingSpec = makeSpec({
+      jsonPath: "rows",
+      pagination: { pageParam: "p", maxPages: 3 },
+    });
+    const missing = await fetchJsonApiSource(missingSpec, {
+      fetch: missingPage.fetch,
+      env: {},
+    });
+    expect(missing.candidates).toEqual([]);
+    expect(missing.errors).toHaveLength(1);
+    expect(missing.errors[0]).toMatchObject({ row: 0, page: 0 });
+    expect(missing.errors[0]!.message).toContain('jsonPath "rows" not found');
+  });
+
+  test("rejects invalid pagination specs before fetching", async () => {
+    const { fetch, calls } = mockFetch(() => new Response("[]", { status: 200 }));
+    await expect(
+      fetchJsonApiSource(makeSpec({ pagination: { pageParam: "" } }), { fetch, env: {} }),
+    ).rejects.toThrow(/pageParam/);
+    await expect(
+      fetchJsonApiSource(makeSpec({ pagination: { pageParam: "p", start: -1 } }), {
+        fetch,
+        env: {},
+      }),
+    ).rejects.toThrow(/start/);
+    await expect(
+      fetchJsonApiSource(makeSpec({ pagination: { pageParam: "p", pageSize: 0 } }), {
+        fetch,
+        env: {},
+      }),
+    ).rejects.toThrow(/pageSize/);
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("JSON API response cache", () => {
+  test("cache keys are deterministic from method, URL, and body only", () => {
+    const base = cacheKey({
+      method: "GET",
+      url: "https://api.example.test/rows",
+      body: undefined,
+    });
+    expect(
+      cacheKey({ method: "get", url: "https://api.example.test/rows", body: undefined }),
+    ).toBe(base);
+    expect(
+      cacheKey({ method: "GET", url: "https://api.example.test/other", body: undefined }),
+    ).not.toBe(base);
+    expect(
+      cacheKey({ method: "POST", url: "https://api.example.test/rows", body: '{"a":1}' }),
+    ).not.toBe(
+      cacheKey({ method: "POST", url: "https://api.example.test/rows", body: '{"a":2}' }),
+    );
+  });
+
+  test("caches successful parseable responses without secrets and serves them offline", async () => {
+    const dir = makeTempDir();
+    const spec = makeSpec({
+      jsonPath: "rows",
+      headersEnv: { Authorization: "CACHE_TEST_TOKEN" },
+    });
+    const env = { CACHE_TEST_TOKEN: "cache-secret-value" };
+    const { fetch, calls } = mockFetch(
+      () =>
+        new Response(
+          JSON.stringify({ rows: [{ address: EVM_A, network: "eth", pnlUsd: 10 }] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+    );
+    const first = await fetchJsonApiSource(spec, { fetch, env, cache: { dir } });
+    expect(first.candidates).toHaveLength(1);
+    expect(calls).toHaveLength(1);
+    const files = readdirSync(dir);
+    expect(files).toHaveLength(1);
+    const cacheText = readFileSync(join(dir, files[0]!), "utf8");
+    expect(cacheText).not.toContain("cache-secret-value");
+    expect(cacheText).not.toContain("Authorization");
+    expect(cacheText).not.toContain("CACHE_TEST_TOKEN");
+
+    let secondFetchCalled = false;
+    const failingFetch = (async () => {
+      secondFetchCalled = true;
+      throw new Error("network disabled");
+    }) as unknown as typeof fetch;
+    const second = await fetchJsonApiSource(spec, {
+      fetch: failingFetch,
+      env,
+      cache: { dir },
+    });
+    expect(secondFetchCalled).toBe(false);
+    expect(second.candidates).toHaveLength(1);
+    expect(second.candidates[0]!.pnlUsd).toBe(10);
+  });
+
+  test("does not cache failed, invalid, or shape-invalid responses", async () => {
+    const dir = makeTempDir();
+    const cache = { dir };
+    const httpFail = mockFetch(() => new Response("boom", { status: 503 }));
+    await expect(
+      fetchJsonApiSource(makeSpec(), { fetch: httpFail.fetch, env: {}, cache }),
+    ).rejects.toThrow(/HTTP 503/);
+    expect(readdirSync(dir)).toHaveLength(0);
+
+    const invalidJson = mockFetch(
+      () =>
+        new Response("not json", { status: 200, headers: { "content-type": "text/plain" } }),
+    );
+    await expect(
+      fetchJsonApiSource(makeSpec(), { fetch: invalidJson.fetch, env: {}, cache }),
+    ).rejects.toThrow(/invalid JSON response/);
+    expect(readdirSync(dir)).toHaveLength(0);
+
+    const shapeBad = mockFetch(
+      () =>
+        new Response(JSON.stringify({ nope: [] }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const result = await fetchJsonApiSource(makeSpec({ jsonPath: "rows" }), {
+      fetch: shapeBad.fetch,
+      env: {},
+      cache,
+    });
+    expect(result.errors[0]!.message).toContain('jsonPath "rows" not found');
+    expect(readdirSync(dir)).toHaveLength(0);
+  });
+
+  test("refetches corrupted and expired cache entries", async () => {
+    const dir = makeTempDir();
+    let now = 1_000_000;
+    const cache = { dir, ttlSeconds: 60, now: () => now };
+    const okBody = JSON.stringify({ rows: [{ address: EVM_A, network: "eth", pnlUsd: 5 }] });
+    const first = mockFetch(
+      () =>
+        new Response(okBody, {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    await fetchJsonApiSource(makeSpec({ jsonPath: "rows" }), {
+      fetch: first.fetch,
+      env: {},
+      cache,
+    });
+    const [file] = readdirSync(dir);
+    writeFileSync(join(dir, file!), "{corrupt", "utf8");
+    const second = mockFetch(
+      () =>
+        new Response(okBody, {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    const recovered = await fetchJsonApiSource(makeSpec({ jsonPath: "rows" }), {
+      fetch: second.fetch,
+      env: {},
+      cache,
+    });
+    expect(second.calls).toHaveLength(1);
+    expect(recovered.candidates).toHaveLength(1);
+
+    now += 61_000;
+    const third = mockFetch(
+      () =>
+        new Response(okBody, {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    await fetchJsonApiSource(makeSpec({ jsonPath: "rows" }), {
+      fetch: third.fetch,
+      env: {},
+      cache,
+    });
+    expect(third.calls).toHaveLength(1);
   });
 });

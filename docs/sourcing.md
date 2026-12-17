@@ -66,7 +66,7 @@ Rules:
 | Id | Kind | Adapter | Network | Verified | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `hyperliquid` | json-api | GET official stats JSON, `jsonPath: leaderboardRows` | unknown | yes | `https://stats-data.hyperliquid.xyz/Mainnet/leaderboard`; ~40 MB single JSON; perps only; EVM-format Hyperliquid L1 accounts -> unknown; addresses + labels only (no metric mapping) |
-| `binance-web3-solana` | json-api | GET keyless BAPI, `jsonPath: data.data` | solana | yes | `chainId=CT_501`, period 30d, pageSize 20; fields address/addressLabel/realizedPnl/realizedPnlPercent/totalVolume/winRate/totalTxCnt |
+| `binance-web3-solana` | json-api | GET keyless BAPI, `jsonPath: data.data` | solana | yes | `chainId=CT_501`, period 30d, pageSize 20, bounded pagination `pageNo` 0..2; fields address/addressLabel/realizedPnl/realizedPnlPercent/totalVolume/winRate/totalTxCnt |
 | `binance-web3-bsc` | json-api | GET keyless BAPI, `jsonPath: data.data` | bsc | yes | `chainId=56`, same schema |
 | `binance-web3-base` | json-api | GET keyless BAPI, `jsonPath: data.data` | base | yes | `chainId=8453`, same schema |
 | `binance-web3-eth` | json-api | GET keyless BAPI, `jsonPath: data.data` | eth | yes | `chainId=1`, same schema |
@@ -94,6 +94,15 @@ These stay in the manifest with `verified: false`, `runnable: false` and honest 
 - `solscan` — account leaderboard is holdings value, not DEX PnL; PRO API key required.
 - `x-community`, `reddit-community`, `telegram-lists` — manual/public-preview curation only; respect platform ToS/rate limits; truncated addresses are never expanded without the linked explorer/API.
 - `dexscreener`, `geckoterminal`, `dextools` — no keyless global wallet leaderboard endpoint confirmed; manual or pipeline-sourced candidates.
+
+Keyed API entries added in round 6 are `kind: "json-api"` with `runnable: false`, `verified: false`, `requiresEnv` naming the environment variables, and `headersEnv` naming the header each variable populates (never values). Their endpoint/schema descriptions come from `research/leaderboard-datasets.md` and `research/leaderboard-web.md` and have **not** been live-verified with keys:
+
+- `nansen-smart-money` (`POST https://api.nansen.ai/api/v1/smart-money/pnl-leaderboard`, `api-key` from `NANSEN_API_KEY`; request body/pagination not wired).
+- `nansen-hyperliquid` (`POST https://api.nansen.ai/api/v1/perp-leaderboard`, `api-key` from `NANSEN_API_KEY`; `date.from`/`date.to` body not wired).
+- `solanatracker-api` (`GET https://data.solanatracker.io/v2/pnl/leaderboard/top`, `x-api-key` from `SOLANATRACKER_API_KEY`; query params and `traders[]` mapping not wired).
+- `vybe-top-traders` (`GET https://api.vybenetwork.xyz/v4/wallets/top-traders`, `X-API-Key` from `VYBE_API_KEY`; query params/mapping not wired).
+- `birdeye-wallet-api` (`GET https://public-api.birdeye.so/wallet/v2/leaderboard`, `X-API-KEY` from `BIRDEYE_API_KEY`; paid plan required, schema not verified).
+- `okx-smart-money-api` (`GET https://web3.okx.com/api/v6/dex/market/leaderboard/list`, `OK-ACCESS-KEY` from `OKX_API_KEY`; HMAC signing with `OKX_API_SECRET`/`OKX_API_PASSPHRASE` is required and is not implemented by plain header passthrough).
 
 ## Adapters
 
@@ -145,8 +154,29 @@ Driven by a manifest entry (or direct call):
 
 - `url`, optional `jsonPath` dot-path (numeric segments index arrays), `mapping`, `method` (`GET`/`POST`, default `GET`), optional `body` for POST, `timeoutMs` (default 15000), `verified`, `confidence`.
 - `headersEnv`: `{ "Header-Name": "ENV_VAR_NAME" }`. Only the environment variable name lives in the manifest; the value is read at fetch time. Missing/empty env variable is an error naming the variable, never a secret.
+- `pagination`: optional bounded query-parameter loop:
+
+  ```json
+  {
+    "pageParam": "pageNo",
+    "start": 0,
+    "pageSizeParam": "pageSize",
+    "pageSize": 20,
+    "maxPages": 3,
+    "hasMorePath": "data.hasMore"
+  }
+  ```
+
+  - `pageParam` (required): query parameter replaced with the page number.
+  - `start` (default `0`): first page number; pages increment by 1.
+  - `pageSize` (optional positive integer) / `pageSizeParam` (default `pageSize`): sets the page-size query parameter when configured.
+  - `maxPages` (default `1`, hard cap `50`): maximum requests. Manifest validation rejects values above 50; the adapter additionally clamps direct specs to 50.
+  - `hasMorePath` (optional dot path): continue only while the resolved value is truthy. Pagination also stops on an empty response page or a shape error. `jsonPath` applies to every page.
+  - Every page is parsed independently; `RowError` entries gain a `page` field. Candidates from all pages are concatenated and deduped later by `mergeCandidates`.
+  - Entries without `pagination` keep the exact single-request URL behavior. The four Binance Web3 entries configure `pageParam: pageNo`, `start: 0`, `pageSize: 20`, `maxPages: 3`; page 0 was live-verified, later pages rely on the documented `pageNo` parameter and duplicates merge.
 - `parseJsonApiPayload(payload, spec)` is pure and separate from HTTP; it returns `{ candidates, errors }` and never throws for payload shape problems (missing `jsonPath`, non-array response, non-object rows).
 - `fetchJsonApiSource(spec, { fetch, env })` handles headers, optional POST JSON body, timeout via `AbortController`, HTTP status errors (with response snippet capped at 200 chars), invalid JSON, and wraps network failures. Tests inject `fetch`; no live network is used in tests.
+- `fetchJsonApiSource` also accepts `cache: { dir, ttlSeconds?, now? }` (used by the CLI `--cache-dir` flag): successful (2xx + JSON parseable + shape-valid) page payloads are stored per method+URL+body; request headers and secrets are never part of the key or cache file.
 
 Exact live source manifest examples:
 
@@ -204,7 +234,14 @@ Exact live source manifest examples:
   "runnable": true,
   "requiresEnv": [],
   "fields": ["address", "label", "pnlUsd", "roiPct", "volumeUsd", "winRate", "tradeCount"],
-  "caveats": "Undocumented public BAPI; fixed 30d/page 20; no pagination loop.",
+  "caveats": "Undocumented public BAPI; fixed 30d/page 20; bounded pageNo 0..2.",
+  "pagination": {
+    "pageParam": "pageNo",
+    "start": 0,
+    "pageSizeParam": "pageSize",
+    "pageSize": 20,
+    "maxPages": 3
+  },
   "verified": true,
   "jsonPath": "data.data",
   "mapping": {
@@ -229,14 +266,32 @@ Manifest fields:
 - `addressKind` — `evm` | `solana` | `auto` (omitted defaults to `auto`).
 - `addressRegex?` — optional regex source; when it has a capture group, group 1 is used as the candidate string. Extracted strings still undergo strict address validation.
 - `headersEnv?`, `timeoutMs?`, `verified?`, `confidence?` — same conventions as the JSON API adapter (headers come from env names, never stored secrets; HTTP/timeout errors match the JSON adapter).
+- `table?` — optional HTML table metric extraction config. Keys are canonical fields (`rank`, `address`, `pnlUsd`, `roiPct`, `volumeUsd`, `winRate`, `tradeCount`, `label`; `address` required) and values are either a header name (case-insensitive) or a zero-based column index:
 
-`parseHtmlAddresses(html, spec)` is pure and separate from `fetchHtmlSource(spec, { fetch, env })`:
+  ```json
+  {
+    "table": {
+      "rank": "Rank",
+      "address": "Wallet",
+      "pnlUsd": "PnL (USD)",
+      "roiPct": "ROI",
+      "volumeUsd": "Volume",
+      "winRate": "Win Rate",
+      "tradeCount": "Trades",
+      "label": "Name"
+    }
+  }
+  ```
+
+  When `table` is present, the adapter strips scripts/styles/comments as usual, parses simple SSR `<table><tr><td|th>` rows (nested tags are reduced to cell text, minimal HTML entities decoded, whitespace collapsed), and maps cells through the configured header names/indexes. When any mapping uses a header name, the first row of a table is the header; all-`<th>` rows are also skipped for index-only mappings. Table addresses still go through strict EVM / 32-byte Solana validation and the configured `network`/`addressKind`; missing or invalid addresses and invalid metric cells become per-row `RowError`s, while missing/empty cells leave that metric `undefined` (never invented). When `table` is absent, the existing address-scan behavior is unchanged. Header-based mappings skip tables whose header lacks the address column; if no table matches, a row-0 `RowError` is returned.
+
+`parseHtmlAddresses(html, spec)` is pure and separate from `fetchHtmlSource(spec, { fetch, env, cache? })`:
 
 - Before extraction, page noise is stripped: HTML comments, `<script>`, `<style>`, `<noscript>`, `<template>`, `<svg>`, `<head>`, and base64 `data:` URIs. Remaining markup (including `href`/`data-*` quoted attributes) is scanned.
 - EVM matches require `0x` + exactly 40 hex with non-alphanumeric boundaries; addresses are lowercased. 64-hex tx hashes and over-long hex strings never match.
 - Solana matches require base58 with non-alphanumeric boundaries that decodes to exactly 32 bytes; this rejects display-truncated strings (`GZetT…1J2vq`, `4G5Fqe...mcbNqu`), hex fragments, and base58-ish noise.
 - Truncated addresses (`0x53D...AbB`, etc.) are never expanded; they are simply not extracted.
-- Unique `(network, address)` entries are kept in first-seen order; `rank` is the 1-based first-seen index. No metric fields are parsed from HTML; `sourceUrl` is the manifest URL, `observedAt` is `null`, and `confidence`/`verified` come from the manifest.
+- Without `table`, unique `(network, address)` entries are kept in first-seen order; `rank` is the 1-based first-seen index, no metric fields are parsed, `sourceUrl` is the manifest URL, `observedAt` is `null`, and `confidence`/`verified` come from the manifest. Existing manifest HTML entries do not configure `table` (their column layouts were not verified live), so they continue to extract addresses/rank only; fixture tests cover table metric extraction.
 - Network resolution: `evm` on a specific EVM chain -> that chain; `evm` on `multi`/`unknown` -> `unknown`; `solana` on `solana`/`multi`/`unknown` -> `solana`; `auto` runs both families in document order. A specific network filters out the other address family.
 - Invalid specs (`addressKind` other than the three values, incompatible `network` + `addressKind`, invalid `addressRegex`) raise `HtmlError`.
 
@@ -324,10 +379,10 @@ Top-level shape: `{ "version": 1, "sources": [...] }` (a bare array is also acce
 | `fields` | yes | Candidate fields the source can provide |
 | `caveats` | yes | Honest limitations/terms/auth notes |
 | `verified` | yes | `true` only after endpoint/content and schema verification |
-| `jsonPath`, `mapping`, `headersEnv`, `timeoutMs`, `confidence`, `method`, `body`, `notes` | no | JSON/file adapter configuration; no secret values |
-| `addressKind`, `addressRegex` | no | HTML adapter configuration (`evm`/`solana`/`auto`, optional regex) |
+| `jsonPath`, `mapping`, `headersEnv`, `timeoutMs`, `confidence`, `method`, `body`, `pagination`, `notes` | no | JSON/file adapter configuration; no secret values |
+| `addressKind`, `addressRegex`, `table` | no | HTML adapter configuration (`evm`/`solana`/`auto`, optional regex, optional table cell mapping) |
 
-Manifest validation errors on duplicate ids, unknown kinds/networks/addressKind, missing required fields, bad mappings, runnable non-json-api/html, runnable json-api/html without URL, runnable source with `requiresEnv` but no `headersEnv`, invalid `addressRegex`, incompatible `html` network/addressKind, `body` without `POST`, or out-of-range confidence.
+Manifest validation errors on duplicate ids, unknown kinds/networks/addressKind, missing required fields, bad mappings, runnable non-json-api/html, runnable json-api/html without URL, json-api/html with `requiresEnv` but no `headersEnv`, invalid `addressRegex`, incompatible `html` network/addressKind, `body` without `POST`, `pagination` on non-json-api or with unknown/invalid fields (`pageParam` required, `maxPages` 1..50), `table` on non-html or with unknown fields/missing `address`, or out-of-range confidence.
 
 ## Merge, scoring, and tiers
 
@@ -362,6 +417,17 @@ score = 5*min(sourceCount, 3)
 
 where `M(x) = 0.5` when the metric is missing, otherwise `clamp01(x)` (negative metrics clamp to 0). Score range is 0..100, rounded to 6 decimals. Missing metrics are neutral (half credit), so a candidate seen only on a leaderboard with no PnL/volume is not treated as having zero performance. Weights sum to 100 (sources 15, PnL 25, ROI 15, volume 15, win-rate 15, rank 15).
 
+With `--ledger`, a separate on-chain score is computed from the joined ledger report:
+
+```
+onchainScore = 40*M(realizedPnlUsd / 1_000_000)
+             + 25*M(winRate)
+             + 20*clamp01(trades / 500)
+             + 15*(realizedPnlComplete ? 1 : 0)
+```
+
+`winRate` is wins divided by closed positions that have a non-null `pnlUsd` (null when none are priced). When evidence is joined, `claimedScore` preserves the source-only score and `score = (claimedScore + onchainScore) / 2`, rounded to 6 decimals; candidates without ledger evidence keep their original score. This keeps claimed leaderboard metrics from alone carrying an unverified candidate to the top tier.
+
 ### Ordering and tiers
 
 Output order and tier selection are deterministic: `score` descending, then `network` ascending (ASCII), then `address` ascending (ASCII).
@@ -379,6 +445,9 @@ Filters apply after merge and before tiers:
 | `--min-pnl-usd <n>` | `pnlUsd >= n`; candidates missing `pnlUsd` are excluded |
 | `--min-volume-usd <n>` | `volumeUsd >= n`; missing excluded |
 | `--min-trades <n>` | `tradeCount >= n`; missing excluded |
+| `--min-onchain-pnl-usd <n>` | joined ledger `realizedPnlUsd >= n`; missing ledger/pnl excluded |
+| `--min-onchain-trades <n>` | joined ledger `trades >= n`; missing ledger excluded |
+| `--require-onchain` | keep only candidates matched by `--ledger` |
 | `--require-verified` | Keep only candidates with at least one verified source |
 
 Missing metrics never satisfy a minimum threshold.
@@ -403,6 +472,12 @@ bun run tools/leaderboard.ts \
 
 # 3) Help (no network)
 bun run tools/leaderboard.ts --manifest config/sourcing-sources.json --help
+
+# 4) Reuse cached manifest responses (successful fetches only; default TTL 3600s)
+bun run tools/leaderboard.ts \
+  --manifest config/sourcing-sources.json \
+  --cache-dir data/sourcing/cache --cache-ttl-seconds 3600 \
+  --out data/sourcing/cached
 ```
 
 ## CLI
@@ -430,6 +505,9 @@ Source options:
 
   When multiple `--input` files are used, omit `sourceId` (each input's filename stem becomes its source id, e.g. `a.csv` -> `a`).
 - `--out <dir>`: write artifacts.
+- `--cache-dir <path>`: optional cache directory for manifest JSON-API/HTML HTTP fetches. Files are `<sha256>.json` keyed by method + URL + request body; entries store the parsed JSON payload or HTML text, version, key, kind, and `storedAt`. Header values/names are never stored or keyed. Only successful (2xx + parseable and shape-valid) responses are written; missing, malformed, mismatched, corrupted, or expired entries fall through to a refetch. Writes use a temp file + rename. Cache hits avoid the network request and header env lookup.
+- `--cache-ttl-seconds <n>`: cache freshness window in seconds (default `3600`, `0` disables reads/writes). Requires `--cache-dir`; non-negative integer.
+- `--ledger <path>`: join verified on-chain `ledger.jsonl` (or a JSON report array) from `tools/recon.ts ledger`. Matching is by canonical `(network, address)`; EVM addresses match case-insensitively. Joined candidates get an `onchain` field (`realizedPnlUsd`, `realizedPnlComplete`, `trades`, `positions`, `closedPositions`, `openPositions`, `winRate` over closed priced positions, `unmatchedOutflows`, `unpricedOutflows`, `score`) and `claimedScore`; `score` is combined 50/50 with `onchain.score`. Unmatched candidates stay unchanged. Malformed JSON fails cleanly; reports missing network/wallet are counted as `skipped`.
 
 Common/other flags: `--help`/`-h`; filters above. Unknown flags, missing values, duplicate single-value flags, positional arguments, invalid numbers/networks, and missing files exit non-zero with a message on stderr prefixed `leaderboard:`.
 
@@ -468,11 +546,11 @@ Secrets are never printed: manifest `headersEnv` stores only environment variabl
 
 - Leaderboard metrics are self-reported by each source and may be denominated differently (realized vs unrealized PnL, different windows); merge keeps per-field maxima and never sums them, but consumers should treat cross-source metrics as leads, not accounting.
 - Hyperliquid official stats: one ~40 MB JSON file; perps only; cache/range-fetch and do not poll repeatedly.
-- Binance Web3 BAPI: undocumented public endpoint with no auth; max 20 rows/page and the manifest fixes page 0, so only the top 20 rows per chain/window are fetched; endpoint may change.
-- Orderly: zero-auth documented API, 30-minute cache, limit 1–200; this manifest fixes `PERP_BTC_USDC`/`pnl_7d`/50 and does not paginate.
-- HTML sources: public SSR pages can change layout or add anti-bot challenges; scrape politely with modest frequency, respect robots/ToS, and treat parsed rank as first-seen order only (metrics are not parsed). Some pages expose addresses only behind embedded JSON; the adapter strips scripts to avoid JS-bundle noise and only uses remaining markup/links.
+- Binance Web3 BAPI: undocumented public endpoint with no auth; max 20 rows/page; the four entries request `pageNo` 0..2 with `pageSize=20` (bounded by `maxPages: 3`). Page 0 was live-verified; later pages use the documented `pageNo` parameter and were not re-probed here. Duplicates across pages are deduped by merge; endpoint may change.
+- Orderly: zero-auth documented API, 30-minute cache, limit 1–200; this manifest fixes `PERP_BTC_USDC`/`pnl_7d`/50 and does not paginate (its cursor pagination is still not implemented).
+- HTML sources: public SSR pages can change layout or add anti-bot challenges; scrape politely with modest frequency, respect robots/ToS, and treat parsed rank as first-seen order only when `table` is not configured. With `table`, metrics come from the mapped cells and missing/invalid cells are omitted or reported as row errors. Some pages expose addresses only behind embedded JSON; the adapter strips scripts to avoid JS-bundle noise and only uses remaining markup/links.
 - OKX's page API is x402-paywalled (HTTP 402); HTML extraction may break if OKX changes rendering.
-- Dune exports consume API credits and require your own SQL/query schema; key-gated platforms (Birdeye, GMGN, DeBank, Arkham, Nansen, Solscan, DEXTools) are not wired until access and schema are verified.
+- Dune exports consume API credits and require your own SQL/query schema; key-gated platforms (Birdeye, GMGN, DeBank, Arkham, Nansen, Solscan, DEXTools, SolanaTracker, Vybe, OKX Onchain OS) are not runnable until access and schema are verified. New keyed `json-api` entries record only env/header names and stay `runnable: false`.
 - No cross-chain identity clustering: `(network, address)` is the identity unit.
 - Public pages without a confirmed keyless API are manual/file inputs only; respect platform terms, rate limits, and privacy rules.
 - Verification flags are conservative: `verified: true` only for sources whose URL and observed content/schema are recorded in research or re-probed on 2026-12-17.
@@ -485,4 +563,4 @@ env -u ETHERSCAN_API_KEY -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY 
   bun test test/sourcing*.test.ts
 ```
 
-Tests cover file CSV/JSON/JSONL mapping, row-error isolation, json-api pure parsing and mocked fetch (headers, env, POST, HTTP/JSON/timeouts), HTML pure extraction (EVM/Solana strict validation, quoted attributes, truncated rejection, noise stripping, auto ordering/network resolution, custom regex), HTML mocked fetch/errors, manifest/config validation for html and the live catalog, merge/dedupe, deterministic scoring/tiers, filters, CLI flag failures, mixed file+json-api+html mocked runs, per-source error isolation, determinism across runs, and secret non-leakage. No test performs live network access.
+Tests cover file CSV/JSON/JSONL mapping, row-error isolation, json-api pure parsing and mocked fetch (headers, env, POST, HTTP/JSON/timeouts, pagination bounds/pageSize/hasMorePath/page errors, cache write/read/corruption/TTL and secret-free cache files), HTML pure extraction (EVM/Solana strict validation, quoted attributes, truncated rejection, noise stripping, auto ordering/network resolution, custom regex, table header/index extraction with nested tags/entities/missing-or-invalid cells/row errors), HTML mocked fetch/errors, manifest/config validation for html table config, json-api pagination, and keyed catalog entries, merge/dedupe, deterministic scoring/tiers, filters, CLI flag failures, `--cache-dir`/`--cache-ttl-seconds` cached reruns, mixed file+json-api+html mocked runs, per-source error isolation, determinism across runs, and secret non-leakage. No test performs live network access.

@@ -1,4 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   fetchHtmlSource,
   HtmlError,
@@ -13,6 +16,18 @@ const EVM_B = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48";
 const SOL_A = "So11111111111111111111111111111111111111112";
 const SOL_B = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const SOL_NOISE_31_BYTES = "tYGCfzdZTXEkG9rvbxUH8f8AgmPRNDdMPkR1ERcCu8";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "sourcing-html-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
 function makeSpec(overrides: Partial<HtmlSpec> = {}): HtmlSpec {
   return {
@@ -243,5 +258,183 @@ describe("HTML fetch adapter", () => {
     await expect(
       fetchHtmlSource(makeSpec({ timeoutMs: 10 }), { fetch: timeoutFetch, env: {} }),
     ).rejects.toThrow(/request timed out after 10ms/);
+  });
+});
+
+describe("HTML table metric extraction", () => {
+  test("maps header names, decodes entities, handles nested tags, and isolates bad rows", () => {
+    const html = `
+      <html><head><script>const fake = "${SOL_A}";</script></head><body>
+        <table class="board">
+          <thead>
+            <tr>
+              <th>Rank</th><th>Wallet</th><th>PnL (USD)</th><th>ROI</th>
+              <th>Volume</th><th>Win Rate</th><th>Trades</th><th>Name</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1</td>
+              <td><a href="/address/${EVM_A_UPPER}"><span>${EVM_A_UPPER}</span></a></td>
+              <td>$1,234.50</td>
+              <td>12.5%</td>
+              <td>2.5M</td>
+              <td>55%</td>
+              <td>120</td>
+              <td>Alice &amp; Co</td>
+            </tr>
+            <tr>
+              <td>2</td>
+              <td>${EVM_B}</td>
+              <td></td>
+              <td></td>
+            </tr>
+            <tr>
+              <td>3</td>
+              <td>0x53D...AbB</td>
+              <td>100</td>
+            </tr>
+            <tr>
+              <td>4</td>
+              <td>${EVM_A_UPPER}</td>
+              <td>N/A</td>
+            </tr>
+          </tbody>
+        </table>
+      </body></html>`;
+    const result = parseHtmlAddresses(
+      html,
+      makeSpec({
+        network: "eth",
+        addressKind: "evm",
+        verified: true,
+        confidence: 0.7,
+        table: {
+          rank: "Rank",
+          address: "Wallet",
+          pnlUsd: "PnL (USD)",
+          roiPct: "ROI",
+          volumeUsd: "Volume",
+          winRate: "Win Rate",
+          tradeCount: "Trades",
+          label: "Name",
+        },
+      }),
+    );
+    expect(result.candidates).toHaveLength(2);
+    const first = result.candidates[0]!;
+    expect(first.network).toBe("eth");
+    expect(first.address).toBe(EVM_A);
+    expect(first.rank).toBe(1);
+    expect(first.pnlUsd).toBe(1234.5);
+    expect(first.roiPct).toBe(12.5);
+    expect(first.volumeUsd).toBe(2_500_000);
+    expect(first.winRate).toBe(0.55);
+    expect(first.tradeCount).toBe(120);
+    expect(first.label).toBe("Alice & Co");
+    expect(first.sourceUrl).toBe("https://example.test/leaderboard");
+    expect(first.observedAt).toBeNull();
+    expect(first.verified).toBe(true);
+    expect(first.confidence).toBe(0.7);
+
+    const second = result.candidates[1]!;
+    expect(second.address).toBe(EVM_B);
+    expect(second.rank).toBe(2);
+    expect(second.pnlUsd).toBeUndefined();
+    expect(second.roiPct).toBeUndefined();
+    expect(second.volumeUsd).toBeUndefined();
+    expect(second.winRate).toBeUndefined();
+    expect(second.tradeCount).toBeUndefined();
+    expect(second.label).toBeUndefined();
+
+    expect(result.errors.map((error) => ({ row: error.row, field: error.field }))).toEqual([
+      { row: 3, field: "address" },
+      { row: 4, field: "pnlUsd" },
+    ]);
+    expect(result.errors[1]!.message).toContain("pnlUsd is not a valid number");
+  });
+
+  test("maps zero-based column indexes, skips all-th header rows, and validates Solana strictly", () => {
+    const html = `
+      <table>
+        <tr><th>Rank</th><th>Wallet</th><th>PnL</th><th>Trades</th></tr>
+        <tr><td>7</td><td>${SOL_A}</td><td>-$50</td><td>12</td></tr>
+        <tr><td>8</td><td>GZetT…1J2vq</td><td>10</td><td>3</td></tr>
+      </table>`;
+    const result = parseHtmlAddresses(
+      html,
+      makeSpec({
+        network: "solana",
+        addressKind: "solana",
+        table: { rank: 0, address: 1, pnlUsd: 2, tradeCount: 3 },
+      }),
+    );
+    expect(result.candidates).toHaveLength(1);
+    expect(result.candidates[0]!).toMatchObject({
+      network: "solana",
+      address: SOL_A,
+      rank: 7,
+      pnlUsd: -50,
+      tradeCount: 12,
+    });
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toMatchObject({ row: 2, field: "address" });
+
+    const noTable = parseHtmlAddresses(
+      `<p>${SOL_A}</p>`,
+      makeSpec({
+        network: "solana",
+        addressKind: "solana",
+        table: { address: "Wallet" },
+      }),
+    );
+    expect(noTable.candidates).toEqual([]);
+    expect(noTable.errors[0]).toMatchObject({ row: 0, field: "address" });
+    expect(noTable.errors[0]!.message).toContain("no <table>");
+
+    expect(() =>
+      parseHtmlAddresses(html, makeSpec({ table: { address: "" } })),
+    ).toThrow(HtmlError);
+    expect(() =>
+      parseHtmlAddresses(html, makeSpec({ table: { rank: 0 } })),
+    ).toThrow(/table.address is required/);
+  });
+});
+
+describe("HTML response cache", () => {
+  test("caches successful pages without headers and serves them offline", async () => {
+    const dir = makeTempDir();
+    const html = `<html><body><a href="/account/${SOL_A}">wallet</a></body></html>`;
+    const { fetch, calls } = mockFetch(
+      () => new Response(html, { status: 200, headers: { "content-type": "text/html" } }),
+    );
+    const spec = makeSpec({
+      network: "solana",
+      addressKind: "solana",
+      headersEnv: { Authorization: "HTML_CACHE_TOKEN" },
+    });
+    const env = { HTML_CACHE_TOKEN: "html-cache-secret" };
+    const first = await fetchHtmlSource(spec, { fetch, env, cache: { dir } });
+    expect(first.candidates).toHaveLength(1);
+    expect(calls).toHaveLength(1);
+    const files = readdirSync(dir);
+    expect(files).toHaveLength(1);
+    const text = readFileSync(join(dir, files[0]!), "utf8");
+    expect(text).not.toContain("html-cache-secret");
+    expect(text).not.toContain("HTML_CACHE_TOKEN");
+    expect(text).not.toContain("Authorization");
+
+    let secondFetchCalled = false;
+    const offlineFetch = (async () => {
+      secondFetchCalled = true;
+      throw new Error("network disabled");
+    }) as unknown as typeof fetch;
+    const second = await fetchHtmlSource(spec, {
+      fetch: offlineFetch,
+      env,
+      cache: { dir },
+    });
+    expect(secondFetchCalled).toBe(false);
+    expect(second.candidates[0]!.address).toBe(SOL_A);
   });
 });

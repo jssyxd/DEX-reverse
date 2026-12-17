@@ -1,0 +1,12 @@
+{
+  "sourceId": "github-list-example",
+  "sourceUrl": "https://github.com/example/repo",
+  "network": "multi",
+  "verified": false,
+  "confidence": 0.3,
+  "mapping": {
+    "address": "wallet",
+    "network": "chain",
+    "label": "sourceNote"
+  }
+}

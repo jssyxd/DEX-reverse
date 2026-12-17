@@ -1,0 +1,16 @@
+{
+  "sourceId": "community-sample",
+  "sourceUrl": "demo://community-sample",
+  "network": "eth",
+  "verified": false,
+  "confidence": 0.35,
+  "mapping": {
+    "address": "address",
+    "network": "network",
+    "pnlUsd": "pnlUsd",
+    "roiPct": "roiPct",
+    "winRate": "winRate",
+    "tradeCount": "tradeCount",
+    "label": "label"
+  }
+}
