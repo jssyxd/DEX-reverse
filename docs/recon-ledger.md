@@ -40,6 +40,9 @@ bun run tools/recon.ts ledger \
   - native coin: `native:<NATIVE_ASSETS[network].asset>` (e.g. `native:ETH`)
   - EVM token: lowercase contract address
   - Solana token: exact mint
+- One report covers one `(network, wallet)` scope. `buildLedger` throws when the
+  input holds mixed wallets/networks or when `options.network`/`options.wallet`
+  disagrees with a trade, so lots can never cross-match between wallets.
 - `canonicalAsset` supplies the optional `asset` price-group hint and
   `isStableToken` supplies `isStable` metadata. Neither turns a missing
   `leg.usdValue` into an invented USD value.
@@ -101,7 +104,9 @@ bun run tools/recon.ts ledger \
   cost and/or proceeds), with reasons.
 - `unmatchedOutflows` lists out legs with no acquired inventory (including the
   unmatched remainder of a partially matched leg). Quantity never goes negative
-  and the fact is never dropped.
+  and the fact is never dropped; `usdValue` is the unmatched remainder's
+  proportional proceeds (`proceedsUsd * unmatchedUnits / totalUnits`, null when
+  proceeds are unknown), never the full leg's USD.
 - `realizedPnl.disposals` lists each matched disposal event.
 
 ### Wrap / unwrap
@@ -152,4 +157,5 @@ const summary = summarizeLedger([report]);
 const jsonl = renderLedgerJsonl([report]);
 ```
 
-`buildLedger` throws only for an invalid negative/non-finite `asOf`.
+`buildLedger` throws for an invalid negative/non-finite `asOf` or for mixed
+`(network, wallet)` trades / mismatched options scope.

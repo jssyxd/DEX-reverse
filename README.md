@@ -121,7 +121,11 @@ table; see [docs/receipt-evidence.md](docs/receipt-evidence.md)). `tools/recon.t
 builds FIFO lots, round-trip episodes (open/close state), realized/unrealized PnL,
 unmatched outflows, same-block session summaries, and optional period balances
 ([docs/recon-ledger.md](docs/recon-ledger.md)). `classify --exclude-non-trading`
-keeps airdrop/dust transfers from contaminating bot/human evidence.
+keeps airdrop/dust transfers from contaminating bot/human evidence. Side derivation
+ranks stablecoins over wrapped/native majors over other canonical majors, so
+quote-to-quote swaps still get a direction. Solana token symbols and liquidity can be
+cached from Jupiter (`solana-metadata --out <cache.json>`) and passed to
+`history --solana-metadata <cache.json>`; fee-payer program ids resolve to DEX labels.
 
 ### Public leaderboard sourcing
 
@@ -139,7 +143,6 @@ bun run tools/leaderboard.ts --input data/sourcing/dune-export.csv --config conf
   --out data/sourcing
 ```
 
-Verify the install:
 Verify the install:
 
 ```bash

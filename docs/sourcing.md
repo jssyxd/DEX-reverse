@@ -146,7 +146,7 @@ Typed parsing:
 - `observedAt`: ISO-8601 is canonicalized to UTC `toISOString()`; unix seconds stay a number; numeric milliseconds (`>= 1e12`) become ISO; never defaults to the current time.
 - Missing optional columns/empty cells leave metrics `undefined`. Malformed values for a present cell reject that row with a field-specific `RowError`; other rows still parse.
 
-Row error row numbers: CSV and JSON use the 1-based data record index; JSONL uses the physical 1-based line number. Whole-file errors (unreadable file, malformed JSON file) are CLI errors with a non-zero exit.
+Row error row numbers: CSV and JSON use the 1-based data record index; JSONL uses the physical 1-based line number. Paginated JSON-API row errors also carry `page`, and the markdown report renders it as `page N row M`. Whole-file errors (unreadable file, malformed JSON file) are CLI errors with a non-zero exit.
 
 ### JSON API adapter (`src/sourcing/json-api-adapter.ts`)
 
@@ -505,9 +505,9 @@ Source options:
 
   When multiple `--input` files are used, omit `sourceId` (each input's filename stem becomes its source id, e.g. `a.csv` -> `a`).
 - `--out <dir>`: write artifacts.
-- `--cache-dir <path>`: optional cache directory for manifest JSON-API/HTML HTTP fetches. Files are `<sha256>.json` keyed by method + URL + request body; entries store the parsed JSON payload or HTML text, version, key, kind, and `storedAt`. Header values/names are never stored or keyed. Only successful (2xx + parseable and shape-valid) responses are written; missing, malformed, mismatched, corrupted, or expired entries fall through to a refetch. Writes use a temp file + rename. Cache hits avoid the network request and header env lookup.
+- `--cache-dir <path>`: optional cache directory for manifest JSON-API/HTML HTTP fetches. Files are `<sha256>.json` keyed by method + URL + request body; entries store the parsed JSON payload or HTML text, version, key, kind, and `storedAt`. Header values/names are never stored or keyed. Only successful (2xx + parseable and shape-valid) responses are written; missing, malformed, mismatched, corrupted, or expired entries fall through to a refetch. Writes use a temp file + rename and are best-effort: a cache write failure does not drop fetched candidates or fail the source. Cache hits avoid the network request and header env lookup.
 - `--cache-ttl-seconds <n>`: cache freshness window in seconds (default `3600`, `0` disables reads/writes). Requires `--cache-dir`; non-negative integer.
-- `--ledger <path>`: join verified on-chain `ledger.jsonl` (or a JSON report array) from `tools/recon.ts ledger`. Matching is by canonical `(network, address)`; EVM addresses match case-insensitively. Joined candidates get an `onchain` field (`realizedPnlUsd`, `realizedPnlComplete`, `trades`, `positions`, `closedPositions`, `openPositions`, `winRate` over closed priced positions, `unmatchedOutflows`, `unpricedOutflows`, `score`) and `claimedScore`; `score` is combined 50/50 with `onchain.score`. Unmatched candidates stay unchanged. Malformed JSON fails cleanly; reports missing network/wallet are counted as `skipped`.
+- `--ledger <path>`: join verified on-chain `ledger.jsonl` (or a single-line/pretty-printed JSON array or report object) from `tools/recon.ts ledger`. Matching is by canonical `(network, address)`; EVM addresses match case-insensitively. Joined candidates get an `onchain` field (`realizedPnlUsd`, `realizedPnlComplete`, `trades`, `positions`, `closedPositions`, `openPositions`, `winRate` over closed priced positions, `unmatchedOutflows`, `unpricedOutflows`, `score`) and `claimedScore`; `score` is combined 50/50 with `onchain.score`. Unmatched candidates stay unchanged. Malformed JSON fails cleanly; reports missing network/wallet are counted as `skipped`.
 
 Common/other flags: `--help`/`-h`; filters above. Unknown flags, missing values, duplicate single-value flags, positional arguments, invalid numbers/networks, and missing files exit non-zero with a message on stderr prefixed `leaderboard:`.
 

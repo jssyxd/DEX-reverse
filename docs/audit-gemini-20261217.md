@@ -69,22 +69,42 @@ opposite of the standard wallet view and of Gemini's examples.
   **193 pass / 0 fail** (21 files); logs grep `[成交]` = 0; requirements refreshed all
   8 chains after the Solana screening fallback (missingAssets empty everywhere).
 
-## Remaining gaps (explicit)
+## Gaps closed in rounds 5–7 (2026-12-17)
 
-1. `ClassifyStage` still uses raw value-moving trades; it should consume the new
-   `requirements`/flag screening (or exclude `airdrop_noise`/`dust`) so bot/human
-   confidence is not driven by airdrop scripts.
-2. Arbitrary Solana token names/metadata (Metaplex/Jupiter token list) and pool
-   liquidity checks are not fetched; known mints plus mint addresses are used.
-3. Existing Solana recon DB predates D28; a future `history` run will populate program
-   labels and known symbols. The public RPC smoke fetch was blocked by host network
-   (`ECONNRESET`) in the data leaf.
-4. FIFO/weighted-cost ledger, unmatched-outflow marking, open-inventory mark-to-market,
-   same-slot bundle/session summaries, and period-end balances are not built yet.
-5. Quote↔quote swaps (e.g. stable↔WPOL) stay `side=null` by design; add quote tiers if
-   buy/sell is needed there.
-6. Stored leg USD from before Round 4 is labelled `usdSource: "provided"`; provenance is
-   exact only for newly derived values (or after clearing derived USD and re-enriching).
+1. **`ClassifyStage` airdrop filtering** — `classify` now accepts `--exclude-non-trading`
+   (`excludeNonTrading: true`), removing dust and passive-inbound rows through the shared
+   `isClearlyNonTradingTrade` predicate; `requirements` screening remains the
+   pre-enrichment eligibility audit. Default behavior is unchanged for callers that do not
+   opt in.
+2. **Solana token metadata and liquidity** — `tools/recon.ts solana-metadata` caches
+   Jupiter tokens-v2 metadata (symbol/name/decimals/isVerified/liquidity/pool) with
+   429/5xx retry/backoff; `history --network solana --solana-metadata <cache>` resolves
+   unknown mint symbols. `tokenHasLiquidity`/`isLikelySpamToken` expose pool-liquidity
+   checks, and the CLI reports `spamCandidates` without dropping on-chain facts.
+3. **Solana program labels** — fee-payer transactions record Jupiter/Pump.fun/Raydium/
+   Orca/Meteora or the first non-infra program id; new history runs populate symbols and
+   methods. Existing pre-D28 rows keep `method=null` until a fresh history fetch; the
+   audit data run backfills symbols for known mints and tests the new path.
+4. **FIFO ledger** — `src/recon/ledger.ts` + `tools/recon.ts ledger` implement FIFO lots,
+   closed/open episodes, realized PnL, unmatched outflows, same-block session summaries,
+   and `--as-of` period balances; `docs/recon-ledger.md` documents the rules. Human logs
+   remain flat per-tx and bundle/session aggregation lives in ledger JSON.
+5. **Quote tiers** — side derivation now ranks stable (0) > wrapped/native (1) > other
+   canonical major (2), so stable↔WPOL and WETH↔WBTC resolve to buy/sell instead of
+   `null`; equal-tier pairs stay `null`.
+6. **Receipt evidence and sourcing join** — persisted `swap_evidence` can fill still-null
+   leg USD conservatively (`--receipt-evidence`), and `leaderboard --ledger` joins
+   verified on-chain PnL/win-rate onto candidates.
+
+Still open: stored pre-Round-4 leg USD is labelled `usdSource: "provided"`; Solana
+liquidity flags are not persisted on legs; logs do not annotate same-block bundles
+inline; full history re-fetch of the old Solana DB to populate program labels was not
+run in this pass.
+
+Round 7 verification (2026-12-17): `bun x tsc --noEmit` clean; `env -u ETHERSCAN_API_KEY
+bun test` **351 pass / 0 fail** (31 files); 8-chain price requirements `missingAssets: []`
+after refreshing Binance current-month bars to 2026-12-17T16:00Z; Solana metadata cache
+10/10 mints; quote-tier re-enrichment produced 3,698 buy / 3,990 sell on Polygon.
 
 ## Standard data-augmentation workflow (now part of our pipeline)
 
