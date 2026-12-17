@@ -1,17 +1,17 @@
 # Swarm round 4 — Gemini audit + data-augmentation workflow
 
-## Wave 1 (dispatched 2026-12-17 03:04 UTC)
-- [ ] sw-a fix-enrich-log — ownership: `src/recon/enrich.ts`, `src/recon/log.ts`, recon-enrich/log/cli tests. Status: working
-- [ ] sw-b fix-solana-meta — ownership: `src/sources/solana.ts`, `test/solana.test.ts`. Status: working
-- [ ] sw-c feat-requirements — ownership: `src/recon/requirements.ts` (new), `tools/recon.ts`, new requirements tests. Status: working
+## Wave 1 (merged 6f85ca6 + sw-d follow-up)
+- [x] sw-a fix-enrich-log — corrected side semantics (quote out + token in = buy), added `usdSource`/`flags`, human-readable log labels/stats. 66 tests pass in worktree.
+- [x] sw-b fix-solana-meta — program-id extraction, protocol labels, known mint/native symbols. 18 tests pass.
+- [x] sw-c feat-requirements — `requirements` command/module: wallet screening + price coverage/swap-implied/unpriced audit + markdown/JSON output. 16 tests pass.
+- [x] sw-d fix-requirements-solana — Solana screening fallback when method metadata absent (>=3 paired + >=20% ratio). 20 tests pass.
 
-## Wave 2 (pending merges)
-- [ ] Merge sw-a / sw-b / sw-c sequentially after review + tests.
-- [ ] data leaf: rerun `enrich --force` on 8 chains (correct side + flags + provenance), run `requirements` per chain, verify coverage/logs, update reports.
-- [ ] Captain: `docs/audit-gemini-20261217.md`, workflow docs (`docs/recon-enrichment.md`), final summary.
+## Wave 2
+- [x] data-audit-round4 — backup `data/recon-pre-audit-20261217/`; cleared old derived side; forced enrich all 8 chains (errors 0, 10/10 complete); ran requirements all chains; verified corrected Solana/Optimism sides, dust/spam flags, zero `[成交]` logs, idempotent polygon rerun (same sha256); refreshed Solana screening (7 trader candidates) after sw-d.
+- [x] docs — `docs/audit-gemini-20261217.md`, `docs/recon-enrichment.md` workflow/semantics updates, README/research correction, field guide not yet appended.
 
-## Audit headline
-- Confirmed bug: side semantics inverted in enrich/tests; standard is quote-out+token-in = buy.
-- Confirmed gaps: log all `[成交]`; no dust/spam flags; Solana symbol/method null; no wallet eligibility screening; no explicit requirements/coverage workflow.
-- Stale/partial Gemini claims: sources no longer hardcoded blockscout in records (`etherscan`/`solana` observed); EVM native legs implemented Round 3; anchor-price + swap propagation already 11 assets 2y.
-- Data state: 77 value-moving wallets, 55 zero-paired (71%) across chains; 4mkupA 36 records/57 legs pre-fix all method/symbol null, 6 one-lamport dust legs, 5 txs slot 481971045.
+## Final checks
+- `bun x tsc --noEmit` clean.
+- `env -u ETHERSCAN_API_KEY bun test`: 193 pass / 0 fail (21 files).
+- All 8 chains `allRequiredPricesCovered: true`, `missingAssets: []`; required assets: ETH, ARB, BTC, POL, OP, AVAX, SOL.
+- Remaining roadmap: ClassifyStage airdrop filtering, arbitrary Solana token metadata/pool liquidity, Solana history refetch for program labels, FIFO/PnL + unmatched outflow, bundle/session aggregation, quote tiers.
