@@ -217,3 +217,31 @@ Lake backfill deliverables (`/home/da/桌面/iflow/database`):
   okx_history 787,383 = 15m rows; 1H rows collide with 15m at hourly ts under the frozen
   PK so 15m wins, documented in manifest), `price_series/*.f64`,
   `manifest.json` (invariants/coverage/price-series all passed).
+
+## Receipt / log-first V0 (2026-12-17)
+
+Enrichment already fills trade records from stored legs, native movements and the
+governed price DB. The next gap found by the research leaves is raw receipt evidence:
+aggregator/multi-hop transactions can hide legs from explorer token-transfer lists, and
+same-tx swap execution gives a price for a token with no historical series.
+
+`tools/receipt.ts` is the V0 decoder for one EVM transaction:
+
+```bash
+bun run tools/receipt.ts --network polygon_pos --tx 0x... \
+  --wallet 0x... \
+  --decimals 0x3c499c542cef5e3811e1192ce70d8cc03d5c3359=6,0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270=18 \
+  [--rpc-url https://...] [--out data/recon/polygon_pos/logs/receipt.log]
+```
+
+- Fetches `eth_getTransactionReceipt` over JSON-RPC (`src/sources/evm-receipt.ts`).
+- Decodes ERC-20 `Transfer`, Uniswap V2 `Swap`, and Uniswap V3 `Swap` logs
+  (`src/recon/receipt.ts`, pure and injectable).
+- Computes the wallet's net per-token deltas, assigns pool tokens by matching transfer
+  amounts, and derives `outPerIn` plus `usdPerIn`/`usdPerOut` when decimals are supplied
+  and one side is an address-verified stablecoin.
+- Prints one JSON analysis line and writes the human log line to `--out`.
+
+V0 scope: single EVM tx, V2/V3 only (no V4 PoolManager or Solana pre/post balances yet),
+and no database write; the next step is wiring receipt evidence into `enrich` to price
+long-tail legs and recover multi-hop legs.

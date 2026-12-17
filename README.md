@@ -105,6 +105,14 @@ bun run tools/recon.ts enrich --network <net> \
   --decode-methods
 ```
 
+For one raw EVM transaction, decode receipt logs directly (ERC-20 transfers + Uniswap
+V2/V3 swaps, same-tx exchange rate):
+
+```bash
+bun run tools/receipt.ts --network polygon_pos --tx 0x... --wallet 0x... \
+  --decimals 0x3c499c542cef5e3811e1192ce70d8cc03d5c3359=6,0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270=18
+```
+
 Verify the install:
 
 ```bash
