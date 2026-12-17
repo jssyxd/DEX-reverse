@@ -231,20 +231,15 @@ script therefore also writes compact raw binary series:
 
 | chain | records | swaps | volumeUsd | feeUsd | side buy/sell | legs USD | notes |
 |---|---:|---:|---:|---:|---:|---:|---|
-| eth | 3582 | 1 | 3 | 0 | 0/0 | 12 | mostly inbound tokens/airdrops |
 | eth | 3580 | 1 | 3 | 0 | 0/0 | 12 | mostly inbound tokens/airdrops; 9/10 wallets zero paired |
 | bsc | 19863 | 1 | 0 | 0 | 0/0 | 0 | spam tokens unpriced (allowlist blocks fake symbols) |
 | base | 4452 | 4 | 2 | 0 | 0/0 | 14 | mostly inbound airdrops |
 | arbitrum | 4101 | 0 | 4001 | 1037 | 0/0 | 4001 | cbBTC out-transfers priced via BTC series |
 | polygon_pos | 6992 | 2792 | 4694 | 3340 | 0/0 | 7492 | swaps are stable↔WPOL (both quote → side null) |
-| optimism | 4403 | 1050 | 2992 | 2533 | 9/207 | 5098 | OP/ETH swaps; 6 tx receipt warnings (archive) |
 | optimism | 4403 | 1050 | 2992 | 2533 | 207/9 | 5098 | OP/ETH swaps; sides corrected (mirror of old 9/207) |
 | avax | 112 | 4 | 47 | 47 | 0/0 | 66 | includes 5 wrap/unwrap excluded from swap volume |
-| solana | 607 | 497 | 603 | 607 | 260/221 | 1098 | native SOL legs + mint mapping |
 | solana | 607 | 497 | 603 | 607 | 221/260 | 1098 | sides corrected; 6 one-lamport dust legs in 4mkupA |
 
-All 80 wallets (10 per chain) are `complete:true`; backup before enrichment is
-`data/recon-pre-enrich-20261216/`; old round1 data remains in
 All wallets with value-moving history are `complete:true` (10/10 per chain in the
 enrichment rows; 77 value-moving wallets across the 8 DBs); backup before the first
 enrichment is `data/recon-pre-enrich-20261216/`, and backup before the Round 4 audit
