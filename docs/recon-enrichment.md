@@ -132,7 +132,8 @@ decimals 9) from the history adapter; `NativeHistory` is EVM-only.
 canonical price assets (`ETH, BTC, BNB, POL, AVAX, SOL, ARB, OP, LINK, UNI, AAVE`) and
 stablecoins. Real recon data contains spoofed symbols (fake `ETH`/`BNB`/`AVAX`/`cbBTC`
 contracts, zero-width lookalikes); they are treated as unknown long-tail tokens. Solana
-token legs have `symbol=null` so mints are mapped explicitly (wSOL, USDC, USDT).
+token legs use built-in symbols for WSOL/USDC/USDT and otherwise resolve from the
+Jupiter metadata cache (`tools/recon.ts solana-metadata`); unmapped mints stay `null`.
 
 **Decimals guard.** `decimals == 0` means unknown, not 1. Such legs are never priced; a
 swap containing any `decimals <= 0` leg gets `side=null`.
@@ -142,11 +143,13 @@ swap containing any `decimals <= 0` leg gets `side=null`.
 - `wrap_unwrap`: both directions exist and all legs share the same non-stable underlying
   asset category (native ↔ wrapped native). `side=null`, swap volume excluded.
 - `action=swap` otherwise when both directions exist; transfer_in/out for one side.
-- `side` only for swaps: quote = address-verified stable or native/wrapped major
-  (ETH/WETH, BNB/WBNB, POL/WPOL/MATIC/WMATIC, AVAX/WAVAX, SOL/WSOL, BTC/WBTC/cbBTC/BTC.b).
-  quote **out** + non-quote **in** = `buy` (wallet gives quote to acquire the token);
-  quote **in** + non-quote **out** = `sell`; otherwise null (including quote↔quote
-  swaps such as WETH/USDC or stable↔WPOL).
+- `side` only for swaps: quote legs are tiered as stable (0, address allowlist) >
+  wrapped/native major (1: native sentinel or chain wrapped-native address such as
+  WETH/WBNB/WPOL/WAVAX/WSOL) > other canonical major (2: e.g. WBTC/cbBTC/BTC.b or bridged
+  ETH on Polygon). The side with the stronger quote tier is the quote side; the other
+  side is the base. quote **out** + base **in** = `buy`; quote **in** + base **out** =
+  `sell`; equal tiers (stable↔stable, wrapped↔wrapped), no quote tier, wrap/unwrap and
+  non-swaps stay `null`.
 - Leg USD: source-provided USD kept; address-verified stable = human amount (USD=1);
   mapped asset = human amount × `priceAt(asset, ts)` within `maxPriceAgeSec` (1800s);
   otherwise null. For a swap where one side is fully priced and the other has exactly one
@@ -186,6 +189,22 @@ CREATE TABLE prices (
 `openPriceDb(path, {maxAgeSec})` fails clearly when the file/table is missing and queries
 the latest bar with `ts <= tradeTs` and `ts >= tradeTs - maxAgeSec`.
 
+## Solana token metadata and liquidity
+
+`tools/recon.ts solana-metadata --mints-file <path|--mints a,b> --out <cache.json>`
+fetches Jupiter tokens-v2 metadata (`https://lite-api.jup.ag/tokens/v2/search?query=<mint>`)
+into a cache file (`mint -> symbol/name/decimals/isVerified/liquidityUsd/firstPoolId/tags`).
+Fetching reuses existing cache entries, retries HTTP 429/5xx/network/invalid-JSON with
+exponential backoff (honoring numeric `Retry-After`, default concurrency 2, 3 retries),
+and records per-mint failures without stopping the batch.
+
+`history --network solana --solana-metadata <cache.json>` resolves unknown mint symbols
+from the cache (built-in WSOL/USDC/USDT symbols win) and records fee-payer program labels
+(Jupiter/Pump.fun/Raydium/Orca/Meteora or the first non-infra program id). The module also
+exports `tokenHasLiquidity` (needs `firstPoolId` and positive `liquidityUsd`) and
+`isLikelySpamToken` (cached metadata with neither liquidity nor verification); the CLI
+reports `spamCandidates` but never drops on-chain facts.
+
 ## Known limitations
 
 - Long-tail tokens (other than allowlisted majors/stables) have no historical price
@@ -197,19 +216,23 @@ the latest bar with `ts <= tradeTs` and `ts >= tradeTs - maxAgeSec`.
   transfers/logs only come from executed txs, and failed internal frames are skipped.
 - Native-only transactions (no token leg) are outside recon log scope.
 - L2 `fee_native` may or may not include L1 data fee depending on the provider.
-- Solana known mints (SOL, WSOL, USDC, USDT) get symbols; unknown mints stay
-  `symbol=null` (arbitrary token metadata via Metaplex/Jupiter is not fetched yet).
-  Future Solana history fetches also record program/protocol labels for fee-payer txs.
+- Solana symbols come from built-in mints or the Jupiter metadata cache; mints without
+  cache metadata stay `symbol=null`. Program/protocol labels are recorded only on new
+  history fetches (existing pre-D28 rows keep `method=null` until re-fetched). Liquidity
+  flags are reported by `solana-metadata`; they are not persisted on legs.
 - `flags` are deterministic heuristics: `dust` = all legs human amount <= 1e-6;
   `passive_inbound` = inbound transfer with no method (and no fee on EVM);
   `spam_airdrop` = passive inbound whose symbol matches URL/verify/claim/airdrop patterns.
 - `usdSource` records how a leg was valued when first derived; values already stored
   before a pass are labelled `provided`.
-- `ClassifyStage` still consumes all value-moving trades; use the `requirements`
-  screening output (`trader_candidate` / `airdrop_noise`) before trusting bot/human
-  confidence on airdrop-heavy wallets.
-- FIFO/weighted-cost PnL, unmatched-outflow marking, same-slot bundle/session summaries
-  and period-end balances are not implemented yet.
+- `ClassifyStage` keeps its historical behavior by default; pass `--exclude-non-trading`
+  (or `excludeNonTrading: true`) to remove dust/passive-inbound airdrop rows before
+  computing features. `requirements` screening remains the pre-enrichment eligibility
+  audit.
+- FIFO/weighted-cost PnL, unmatched-outflow marking, open-inventory mark-to-market,
+  same-block session summaries and period balances live in `src/recon/ledger.ts` and
+  `docs/recon-ledger.md`. Human logs remain flat per-tx; bundle/session aggregation is
+  consumed from ledger JSON.
 - Provider errors (e.g. keyless Etherscan MCP hourly cap, public RPC archive refusal on
   Base) leave `complete:false` and partial native data until a successful rerun.
 
@@ -238,18 +261,18 @@ script therefore also writes compact raw binary series:
   default to 100 (`NATIVE_RPC_BATCH_SIZE` env override, 1..500) and abort a wallet's
   remaining batches after an all-unusable batch of ≥20.
 
-## Results (2026-12-17, current tier-10 recon DBs)
+## Results (2026-12-17, tier-10 snapshot after quote tiers + price refresh)
 
 | chain | records | swaps | volumeUsd | feeUsd | side buy/sell | legs USD | notes |
 |---|---:|---:|---:|---:|---:|---:|---|
-| eth | 3580 | 1 | 3 | 0 | 0/0 | 12 | mostly inbound tokens/airdrops; 9/10 wallets zero paired |
+| eth | 3575 | 1 | 3 | 0 | 0/0 | 12 | mostly inbound tokens/airdrops; 9/10 wallets zero paired |
 | bsc | 19863 | 1 | 0 | 0 | 0/0 | 0 | spam tokens unpriced (allowlist blocks fake symbols) |
 | base | 4452 | 4 | 2 | 0 | 0/0 | 14 | mostly inbound airdrops |
-| arbitrum | 4101 | 0 | 4001 | 1037 | 0/0 | 4001 | cbBTC out-transfers priced via BTC series |
-| polygon_pos | 6992 | 2792 | 4694 | 3340 | 0/0 | 7492 | swaps are stable↔WPOL (both quote → side null) |
-| optimism | 4403 | 1050 | 2992 | 2533 | 207/9 | 5098 | OP/ETH swaps; sides corrected (mirror of old 9/207) |
-| avax | 112 | 4 | 47 | 47 | 0/0 | 66 | includes 5 wrap/unwrap excluded from swap volume |
-| solana | 607 | 497 | 603 | 607 | 221/260 | 1098 | sides corrected; 6 one-lamport dust legs in 4mkupA |
+| arbitrum | 35528 | 0 | 34749 | 1037 | 0/0 | 34749 | cbBTC out-transfers priced via BTC series |
+| polygon_pos | 12686 | 8479 | 10379 | 3340 | 3698/3990 | 18865 | stable↔WPOL resolves via quote tiers (3,698 buy / 3,990 sell) |
+| optimism | 5219 | 1050 | 2993 | 2533 | 28/9 | 5099 | OP/ETH swaps; sides reflect tier rule |
+| avax | 179 | 4 | 83 | 93 | 1/1 | 103 | includes wrap/unwrap excluded from swap volume |
+| solana | 607 | 497 | 603 | 607 | 221/276 | 1098 | symbols from Jupiter cache; sides use quote tiers |
 
 All wallets with value-moving history are `complete:true` (10/10 per chain in the
 enrichment rows; 77 value-moving wallets across the 8 DBs); backup before the first
@@ -264,11 +287,13 @@ Lake backfill deliverables (`/home/da/桌面/iflow/database`):
 - Raw: Binance Vision 1m monthly zips + current-month API JSON for 11 symbols;
   `01_raw_lake/okx/history/{INST}/{1H,15m}/..._raw.jsonl`.
 - Governed: `03_governed_lake/recon_prices/binance_spot/*/1m.parquet` (11 assets,
-  2024-12-01..2026-12-16, ~1.07M rows each), `okx_spot/*/{1H,15m}.parquet`,
-  `price_bars.sqlite` (12,598,192 rows; binance_vision 11,563,200, binance_api 247,609,
+  2024-12-01..2026-12-17, 1,075,201 rows each), `okx_spot/*/{1H,15m}.parquet`,
+  `price_bars.sqlite` (12,614,594 rows; binance_vision 11,563,200, binance_api 264,011,
   okx_history 787,383 = 15m rows; 1H rows collide with 15m at hourly ts under the frozen
-  PK so 15m wins, documented in manifest), `price_series/*.f64`,
-  `manifest.json` (invariants/coverage/price-series all passed).
+  PK so 15m wins, documented in manifest), `price_series/*.f64` (11,827,211 rows,
+  189,235,376 bytes), `manifest.json` (invariants/coverage/price-series all passed).
+  The refresh extended current-month Binance API data to 2026-12-17T16:00Z and fixed the
+  earlier AVAX coverage gap (`missingAssets: []` on all 8 chains afterwards).
 
 ## Receipt / log-first V0 (2026-12-17)
 
