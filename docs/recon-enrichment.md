@@ -54,6 +54,7 @@ from the enriched store), so reruns are byte-identical.
   "volumeUsd": 123.45,
   "feeNative": "207411930100256",
   "feeUsd": 0.31,
+  "flags": ["dust", "passive_inbound", "spam_airdrop"],
   "legs": [
     {
       "direction": "in | out",
@@ -62,7 +63,8 @@ from the enriched store), so reruns are byte-identical.
       "decimals": 6,
       "amountBaseUnits": "1000000",
       "amountHuman": "1",
-      "usdValue": 1
+      "usdValue": 1,
+      "usdSource": "provided | stable | series | swap_implied | null"
     }
   ],
   "source": "etherscan"
@@ -72,7 +74,31 @@ from the enriched store), so reruns are byte-identical.
 `feeNative` is a decimal string in `trade-records.jsonl` (bigint serialized by replacer);
 `null` when unknown.
 
-## Semantics (frozen in `.herd-swarm/decisions-round3.md` D19–D23)
+## Data requirements / screening (run after history, before enrichment)
+
+```bash
+bun run tools/recon.ts requirements --network <net> \
+  --addresses-file data/recon/<net>/addresses/tier-10.txt \
+  --db data/recon/<net>/recon.db --out data/recon/<net> \
+  --price-db data/prices/price_bars.sqlite
+```
+
+Outputs `data-requirements.json` + `data-requirements.md` and a one-line JSON summary:
+- wallet screening (`trader_candidate` / `airdrop_noise` / `low_activity`, paired ratio,
+  active tx count, suspicious airdrop symbols) so passive airdrop wallets are not
+  mistaken for traders;
+- required canonical price assets touched by legs, per-asset coverage at each leg
+  timestamp against the price lookup (`coveredLegs`/`missingLegs`);
+- `swapImpliedLegs` (long-tail leg opposite a stable/anchor leg) vs `unpricedLegs`
+  and top unpriced tokens.
+
+The standard data-augmentation workflow (fetch on-chain -> requirements/screen ->
+backfill only missing anchor series -> enrich -> verify -> ledger) and the full
+Gemini-review audit are in [docs/audit-gemini-20261217.md](audit-gemini-20261217.md).
+Use the local fast price copy (`data/prices/price_bars.sqlite` + `price_series/*.f64`)
+for runtime; the CIFS lake copy is canonical but slow.
+
+## Semantics (frozen in `.herd-swarm/decisions-round3.md` D19–D23; side corrected in round 4)
 
 **Native legs (EVM).** `src/sources/native-history.ts` recovers native coin movement for
 txs that already have at least one token leg:
@@ -107,8 +133,9 @@ swap containing any `decimals <= 0` leg gets `side=null`.
 - `action=swap` otherwise when both directions exist; transfer_in/out for one side.
 - `side` only for swaps: quote = address-verified stable or native/wrapped major
   (ETH/WETH, BNB/WBNB, POL/WPOL/MATIC/WMATIC, AVAX/WAVAX, SOL/WSOL, BTC/WBTC/cbBTC/BTC.b).
-  quote in + non-quote out = `buy`; quote out + non-quote in = `sell`; otherwise null
-  (including quote↔quote swaps such as WETH/USDC).
+  quote **out** + non-quote **in** = `buy` (wallet gives quote to acquire the token);
+  quote **in** + non-quote **out** = `sell`; otherwise null (including quote↔quote
+  swaps such as WETH/USDC or stable↔WPOL).
 - Leg USD: source-provided USD kept; address-verified stable = human amount (USD=1);
   mapped asset = human amount × `priceAt(asset, ts)` within `maxPriceAgeSec` (1800s);
   otherwise null. For a swap where one side is fully priced and the other has exactly one
@@ -137,7 +164,7 @@ dataBaseLake:
 
 ```sql
 CREATE TABLE prices (
-  asset TEXT NOT NULL,      -- BTC, ETH, BNB, SOL, AVAX, ARB, OP, POL, LINK, UNI
+  asset TEXT NOT NULL,      -- BTC, ETH, BNB, SOL, AVAX, ARB, OP, POL, LINK, UNI, AAVE
   ts INTEGER NOT NULL,      -- unix seconds (bar open time)
   close REAL NOT NULL,
   source TEXT NOT NULL,     -- binance_vision | binance_api | okx_history
@@ -159,7 +186,19 @@ the latest bar with `ts <= tradeTs` and `ts >= tradeTs - maxAgeSec`.
   transfers/logs only come from executed txs, and failed internal frames are skipped.
 - Native-only transactions (no token leg) are outside recon log scope.
 - L2 `fee_native` may or may not include L1 data fee depending on the provider.
-- Solana token legs keep `symbol=null`; pricing/side use mint allowlists.
+- Solana known mints (SOL, WSOL, USDC, USDT) get symbols; unknown mints stay
+  `symbol=null` (arbitrary token metadata via Metaplex/Jupiter is not fetched yet).
+  Future Solana history fetches also record program/protocol labels for fee-payer txs.
+- `flags` are deterministic heuristics: `dust` = all legs human amount <= 1e-6;
+  `passive_inbound` = inbound transfer with no method (and no fee on EVM);
+  `spam_airdrop` = passive inbound whose symbol matches URL/verify/claim/airdrop patterns.
+- `usdSource` records how a leg was valued when first derived; values already stored
+  before a pass are labelled `provided`.
+- `ClassifyStage` still consumes all value-moving trades; use the `requirements`
+  screening output (`trader_candidate` / `airdrop_noise`) before trusting bot/human
+  confidence on airdrop-heavy wallets.
+- FIFO/weighted-cost PnL, unmatched-outflow marking, same-slot bundle/session summaries
+  and period-end balances are not implemented yet.
 - Provider errors (e.g. keyless Etherscan MCP hourly cap, public RPC archive refusal on
   Base) leave `complete:false` and partial native data until a successful rerun.
 
@@ -193,16 +232,23 @@ script therefore also writes compact raw binary series:
 | chain | records | swaps | volumeUsd | feeUsd | side buy/sell | legs USD | notes |
 |---|---:|---:|---:|---:|---:|---:|---|
 | eth | 3582 | 1 | 3 | 0 | 0/0 | 12 | mostly inbound tokens/airdrops |
+| eth | 3580 | 1 | 3 | 0 | 0/0 | 12 | mostly inbound tokens/airdrops; 9/10 wallets zero paired |
 | bsc | 19863 | 1 | 0 | 0 | 0/0 | 0 | spam tokens unpriced (allowlist blocks fake symbols) |
 | base | 4452 | 4 | 2 | 0 | 0/0 | 14 | mostly inbound airdrops |
 | arbitrum | 4101 | 0 | 4001 | 1037 | 0/0 | 4001 | cbBTC out-transfers priced via BTC series |
 | polygon_pos | 6992 | 2792 | 4694 | 3340 | 0/0 | 7492 | swaps are stable↔WPOL (both quote → side null) |
 | optimism | 4403 | 1050 | 2992 | 2533 | 9/207 | 5098 | OP/ETH swaps; 6 tx receipt warnings (archive) |
+| optimism | 4403 | 1050 | 2992 | 2533 | 207/9 | 5098 | OP/ETH swaps; sides corrected (mirror of old 9/207) |
 | avax | 112 | 4 | 47 | 47 | 0/0 | 66 | includes 5 wrap/unwrap excluded from swap volume |
 | solana | 607 | 497 | 603 | 607 | 260/221 | 1098 | native SOL legs + mint mapping |
+| solana | 607 | 497 | 603 | 607 | 221/260 | 1098 | sides corrected; 6 one-lamport dust legs in 4mkupA |
 
 All 80 wallets (10 per chain) are `complete:true`; backup before enrichment is
 `data/recon-pre-enrich-20261216/`; old round1 data remains in
+All wallets with value-moving history are `complete:true` (10/10 per chain in the
+enrichment rows; 77 value-moving wallets across the 8 DBs); backup before the first
+enrichment is `data/recon-pre-enrich-20261216/`, and backup before the Round 4 audit
+re-enrich is `data/recon-pre-audit-20261217/`; old round1 data remains in
 `data/recon-round1-20261216/`. Per-chain artifacts: `trade-records.jsonl`,
 `enrichment.jsonl`, re-rendered `logs/`, appended `report.md`. Idempotent rerun on
 polygon_pos produced 0 updates and identical `trade-records.jsonl` sha256.
