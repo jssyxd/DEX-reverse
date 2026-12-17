@@ -82,6 +82,58 @@ function seedTrade(
   return hash;
 }
 
+const SOL_WALLET = parseAddress(
+  "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin",
+  "solana",
+);
+const SOL_BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function solTx(n: number): TxHash {
+  return parseTxHash(
+    `4${SOL_BASE58[n % SOL_BASE58.length]}${"5".repeat(86)}`,
+    "solana",
+  );
+}
+
+function seedSolTrade(
+  store: Store,
+  n: number,
+  kind: "paired" | "inOnly",
+): void {
+  const hash = solTx(n);
+  store.upsertTrade({
+    network: "solana",
+    wallet: SOL_WALLET,
+    txHash: hash,
+    blockNumber: 100 + n,
+    blockTimestamp: 1500,
+    source: "solana",
+    method: null,
+    nonce: null,
+    feeNative: 5_000n,
+  });
+  const legs =
+    kind === "paired"
+      ? [
+          { direction: "in" as const, symbol: "SOL" },
+          { direction: "out" as const, symbol: "USDC" },
+        ]
+      : [{ direction: "in" as const, symbol: "SOL" }];
+  for (const leg of legs) {
+    store.upsertLeg({
+      network: "solana",
+      wallet: SOL_WALLET,
+      txHash: hash,
+      direction: leg.direction,
+      token: null,
+      symbol: leg.symbol,
+      decimals: 9,
+      amountBaseUnits: 1_000n,
+      usdValue: null,
+    });
+  }
+}
+
 function fakePrices(lookup: (asset: string, ts: number) => number | null): PriceLookup {
   return { priceAt: lookup };
 }
@@ -248,6 +300,72 @@ describe("wallet screening", () => {
     }
   });
 });
+
+  test("Solana with absent method metadata and 17 paired swaps over 36 records is trader_candidate", () => {
+    const store = Store.open(":memory:");
+    try {
+      for (let n = 1; n <= 17; n++) seedSolTrade(store, n, "paired");
+      for (let n = 18; n <= 36; n++) seedSolTrade(store, n, "inOnly");
+      const screening = screenWallets(store, "solana", [SOL_WALLET], 1000, 2000)[0]!;
+      expect(screening.records).toBe(36);
+      expect(screening.pairedSwaps).toBe(17);
+      expect(screening.activeTxCount).toBe(0);
+      expect(screening.classification).toBe("trader_candidate");
+    } finally {
+      store.close();
+    }
+  });
+
+  test("Solana with fewer than 3 paired swaps stays low_activity", () => {
+    const store = Store.open(":memory:");
+    try {
+      for (let n = 1; n <= 2; n++) seedSolTrade(store, n, "paired");
+      const screening = screenWallets(store, "solana", [SOL_WALLET], 1000, 2000)[0]!;
+      expect(screening.records).toBe(2);
+      expect(screening.pairedSwaps).toBe(2);
+      expect(screening.activeTxCount).toBe(0);
+      expect(screening.classification).toBe("low_activity");
+    } finally {
+      store.close();
+    }
+  });
+
+  test("Solana in-only wallet is airdrop_noise", () => {
+    const store = Store.open(":memory:");
+    try {
+      for (let n = 1; n <= 3; n++) seedSolTrade(store, n, "inOnly");
+      const screening = screenWallets(store, "solana", [SOL_WALLET], 1000, 2000)[0]!;
+      expect(screening.records).toBe(3);
+      expect(screening.pairedSwaps).toBe(0);
+      expect(screening.inOnly).toBe(3);
+      expect(screening.classification).toBe("airdrop_noise");
+    } finally {
+      store.close();
+    }
+  });
+
+  test("EVM takes no paired-swap fallback when activeTxCount is below 10", () => {
+    const store = Store.open(":memory:");
+    try {
+      for (let n = 1; n <= 17; n++) {
+        seedTrade(store, W1, {
+          n,
+          ts: 1500,
+          legs: [
+            { direction: "in", token: USDC, symbol: "USDC", decimals: 6 },
+            { direction: "out", token: LONG_A, symbol: "LONG" },
+          ],
+        });
+      }
+      const screening = screenWallets(store, "eth", [W1], 1000, 2000)[0]!;
+      expect(screening.records).toBe(17);
+      expect(screening.pairedSwaps).toBe(17);
+      expect(screening.activeTxCount).toBe(0);
+      expect(screening.classification).toBe("low_activity");
+    } finally {
+      store.close();
+    }
+  });
 
 describe("price requirements", () => {
   function seedPriceWallet(store: Store): void {
@@ -545,6 +663,8 @@ describe("renderRequirementsMarkdown", () => {
       expect(markdown).toContain("## Swap-implied and unpriced tokens");
       expect(markdown).toContain("## Workflow");
       expect(markdown).toContain("Solana");
+      expect(markdown).toContain("D28 method metadata");
+      expect(markdown).toContain(">=3 paired swaps with >=20% paired ratio");
       expect(markdown).toContain(LONG_A);
       expect(markdown).toContain(W1);
 

@@ -122,9 +122,9 @@ function screenWallet(
     } else if (hasOut) {
       outOnly += 1;
     }
-
-    // Solana has no method/program or fee metadata in stored trades yet, so
-    // only method/nonce can mark a Solana transaction as active.
+    // Solana activeTxCount requires D28 method metadata: feeNative is ignored
+    // and only method/nonce mark a transaction active. Trades stored before D28
+    // have method null, so classification falls back to paired swaps below.
     const active =
       trade.method !== null ||
       trade.nonce !== null ||
@@ -135,8 +135,13 @@ function screenWallet(
   const records = trades.length;
   const pairedRatio = records > 0 ? pairedSwaps / records : 0;
   const activeRatio = records > 0 ? activeTxCount / records : 0;
+  // When Solana method metadata is absent (activeTxCount 0), paired swaps are
+  // the fallback evidence for an active trader (>=3 paired swaps + >=20% ratio).
+  const activeGate =
+    activeTxCount >= 10 ||
+    (network === "solana" && activeTxCount === 0 && pairedSwaps >= 3);
   const classification: WalletScreening["classification"] =
-    activeTxCount >= 10 && pairedRatio >= 0.2
+    activeGate && pairedRatio >= 0.2
       ? "trader_candidate"
       : pairedSwaps === 0 && inOnly > 0
         ? "airdrop_noise"
@@ -558,7 +563,7 @@ export function renderRequirementsMarkdown(report: DataRequirementsReport): stri
   lines.push("6. `log` / verify, then ledger.");
   lines.push("");
   lines.push(
-    "Note: on Solana, `activeTxCount` cannot use method/program or fee metadata yet (only `method` or `nonce` counts as active); Solana protocol metadata is tracked separately.",
+    "Note: on Solana, `activeTxCount` requires D28 method metadata (only `method` or `nonce` counts as active); when absent, >=3 paired swaps with >=20% paired ratio is used as the active-gate fallback.",
   );
   lines.push("");
 

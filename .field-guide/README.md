@@ -129,3 +129,10 @@ local fast copy lives at `repo/data/prices/price_bars.sqlite` (schema-only) +
 full-table `GROUP BY`/per-source `WHERE` scans over CIFS sqlite in verify scripts (use
 parquet footer stats + point queries instead). `data-series` runs `series` twice for
 idempotence; each full verify pass over parquet reads ~500MB on CIFS (~2.5 min).
+
+## 2026-12-17 — swap side is wallet view; clear persisted derived side before --force
+
+- Leg `direction=in` means wallet received; **standard side** is `quote out + non-quote in = buy`, `quote in + non-quote out = sell`. Round 3 had this inverted in both code and tests; tests seeded `in WETH / out LONG` as "buy" and hid it. Always write a real buy fixture (`out USDC/WETH, in token`) and a real sell fixture.
+- `Store.upsertTrade` COALESCEs `trades.side`; old derived side is indistinguishable from source side. Before `--force` re-enrichment after a side-rule change, clear `trades.side` only for sources that cannot supply side (`source <> 'geckoterminal'` in current recon DBs), then verify before/after counts.
+- `trade_legs.usd_value` from an earlier enrichment pass becomes `usdSource:"provided"` on rerun; requirements treats provided USD as known, so run `requirements` on a raw/pre-enrich DB for planning (swap-implied/unpriced counts) and after enrich for canonical asset coverage.
+- Solana `walletTransactions` method requires D28 program parsing; pre-D28 DBs have `method=null` for all Solana rows, so screening falls back to paired-swap ratio when `activeTxCount === 0`.

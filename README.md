@@ -91,11 +91,14 @@ with what it needs.
 ### Recon enrichment (logs → detailed trade records)
 
 The recon pipeline (`tools/recon.ts`) turns stored wallet history into detailed trade
-records: native legs, swap side, pairing, USD values from a governed price database,
-fees, and decoded methods. See [docs/recon-enrichment.md](docs/recon-enrichment.md) for
-the workflow, price-DB schema, semantics, limitations, and results; research notes are
-in [research/recon-enrichment-research.md](research/recon-enrichment-research.md) and
-[research/market-history-research.md](research/market-history-research.md).
+records: native legs, swap side, pairing, USD values from a governed anchor-price
+database, fees, decoded methods, dust/spam flags, and human-readable action logs.
+After `history`, run `tools/recon.ts requirements` to screen wallets and audit which
+historical anchor prices each chain needs before enriching. See
+[docs/recon-enrichment.md](docs/recon-enrichment.md) for the workflow and
+[docs/audit-gemini-20261217.md](docs/audit-gemini-20261217.md) for the Round 4 audit;
+research notes are in [research/recon-enrichment-research.md](research/recon-enrichment-research.md)
+and [research/market-history-research.md](research/market-history-research.md).
 
 ```bash
 bun run tools/recon.ts enrich --network <net> \
