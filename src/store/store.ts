@@ -219,6 +219,7 @@ export class Store {
     }
     const db = new Database(path, { create: true });
     db.run("PRAGMA journal_mode = WAL");
+    db.run("PRAGMA synchronous = NORMAL");
     db.run("PRAGMA busy_timeout = 5000");
     db.exec(SCHEMA);
     // Idempotent migration: pre-existing databases predate the fee_native
@@ -236,6 +237,11 @@ export class Store {
 
   close(): void {
     this.db.close();
+  }
+
+  /** Run a group of synchronous writes in one transaction. */
+  withTransaction<T>(fn: () => T): T {
+    return this.db.transaction(fn)();
   }
 
   // ---------------------------------------------------------------- cursors

@@ -65,6 +65,7 @@ Solana uses its own adapter in `src/sources/solana.ts`.
 ## Operational runbook
 
 1. Load `dex-reverse.env` so `ETHERSCAN_API_KEY` reaches the process.
+   Set `RECON_ETHERSCAN_MCP_DISABLED=1` to skip the keyless Etherscan MCP proxy on chains with another keyless source (optimism Blockscout, avax Routescan); this avoids consuming the proxy's shared hourly cap.
 2. Use a fresh database or `--force` when replacing old coverage rows that lack a `source` marker.
 3. Pass `--db` to `discover` when the public RPC fallback needs `trade_legs` seeded from GeckoTerminal.
 4. Set `--price-budget 0` when USD prices are not needed and GeckoTerminal pacing would dominate the run.

@@ -6,7 +6,7 @@
  * stream after every completed page so a stopped fetch resumes where it
  * left off.
  */
-import type { Store } from "../store/store";
+import type { LegInput, Store, TradeInput } from "../store/store";
 import type { ChainHistory } from "../sources/chain-history";
 import type { Page, TokenPriceSource } from "../sources/ports";
 import type { Address, Network, SourceId } from "../domain/types";
@@ -132,6 +132,9 @@ export async function fetchWalletWindow(
     flowPages += 1;
     if (page.provider) flowSource = page.provider;
 
+    const pendingTrades: TradeInput[] = [];
+    const pendingLegs: LegInput[] = [];
+
     for (const flow of page.items) {
       if (flow.blockTimestamp < sinceSec) {
         flowReached = true;
@@ -157,7 +160,7 @@ export async function fetchWalletWindow(
           usdValue = (Number(flow.amountBaseUnits) / 10 ** decimals) * usdRate;
         }
       }
-      store.upsertTrade({
+      pendingTrades.push({
         network,
         wallet,
         txHash: flow.txHash,
@@ -165,7 +168,7 @@ export async function fetchWalletWindow(
         blockTimestamp: flow.blockTimestamp,
         source: (flowSource ?? defaultSource) as SourceId,
       });
-      store.upsertLeg({
+      pendingLegs.push({
         network,
         wallet,
         txHash: flow.txHash,
@@ -176,13 +179,17 @@ export async function fetchWalletWindow(
         amountBaseUnits: flow.amountBaseUnits,
         usdValue,
       });
-      flowsStored += 1;
-      legsStored += 1;
       noteTs(flow.blockTimestamp);
     }
+    store.withTransaction(() => {
+      for (const trade of pendingTrades) store.upsertTrade(trade);
+      for (const leg of pendingLegs) store.upsertLeg(leg);
+      store.setCursor(flowScope, page.next);
+    });
+    flowsStored += pendingTrades.length;
+    legsStored += pendingLegs.length;
 
     flowCursor = page.next;
-    store.setCursor(flowScope, flowCursor);
     if (page.next === null) flowReached = true;
     if (flowReached) break;
   }
@@ -214,13 +221,15 @@ export async function fetchWalletWindow(
     txPages += 1;
     if (page.provider) txSource = page.provider;
 
+    const pendingTrades: TradeInput[] = [];
+
     for (const tx of page.items) {
       if (tx.blockTimestamp < sinceSec) {
         txReached = true;
         continue;
       }
       if (tx.blockTimestamp > untilSec) continue;
-      store.upsertTrade({
+      pendingTrades.push({
         network,
         wallet,
         txHash: tx.txHash,
@@ -235,12 +244,16 @@ export async function fetchWalletWindow(
         feeNative: tx.feeNative,
         source: (txSource ?? defaultSource) as SourceId,
       });
-      txsStored += 1;
       noteTs(tx.blockTimestamp);
     }
 
+    store.withTransaction(() => {
+      for (const trade of pendingTrades) store.upsertTrade(trade);
+      store.setCursor(txScope, page.next);
+    });
+    txsStored += pendingTrades.length;
+
     txCursor = page.next;
-    store.setCursor(txScope, txCursor);
     if (page.next === null) txReached = true;
     if (txReached) break;
   }
