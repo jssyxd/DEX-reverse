@@ -7,6 +7,7 @@
  */
 import type { Store } from "../store/store";
 import { candidateId } from "../domain/ids";
+import { isClearlyNonTradingTrade } from "../recon/requirements";
 import type {
   Address,
   Classification,
@@ -34,6 +35,40 @@ import {
 export interface ClassifyOptions {
   /** Wallets with fewer trades than this are reported as insufficient. */
   minTrades?: number;
+  /**
+   * Exclude clearly non-trading records (dust and passive inbound/airdrop
+   * transfers) before computing features. Default false keeps the historical
+   * behavior for callers that do not opt in.
+   */
+  excludeNonTrading?: boolean;
+}
+
+/** Filtered trades plus the number of records that were removed. */
+export type FilteredTrades = TradeRecord[] & { excludedTrades: number };
+
+/**
+ * Split out records that are clearly non-trading activity using the same
+ * conservative predicate as `requirements` screening: dust, and one-sided
+ * inbound transfers with no active-transaction evidence. Paired swaps are
+ * always kept, including Solana records whose method metadata is absent.
+ */
+export function filterTradesForClassification(
+  trades: readonly TradeRecord[],
+  network: Network,
+): FilteredTrades {
+  const kept: TradeRecord[] = [];
+  let excludedTrades = 0;
+  for (const trade of trades) {
+    if (isClearlyNonTradingTrade(network, trade)) excludedTrades += 1;
+    else kept.push(trade);
+  }
+  return Object.assign(kept, { excludedTrades });
+}
+
+/** Verdict with the optional count of records removed by the filter. */
+export interface ClassifyVerdict extends Verdict {
+  /** Set when `excludeNonTrading` is enabled. */
+  excludedTrades?: number;
 }
 
 /**
@@ -98,7 +133,7 @@ export class ClassifyStage {
   constructor(private readonly store: Store) {}
 
   /** Judge a wallet that is already in the store. */
-  run(network: Network, wallet: Address, options: ClassifyOptions = {}): Verdict {
+  run(network: Network, wallet: Address, options: ClassifyOptions = {}): ClassifyVerdict {
     const trades = this.store.listTrades(network, wallet);
     const verdict = classify(trades, network, wallet, options);
     this.store.upsertVerdict(verdict);
@@ -120,12 +155,16 @@ export function classify(
   network: Network,
   wallet: Address,
   options: ClassifyOptions = {},
-): Verdict {
+): ClassifyVerdict {
   const minTrades = options.minTrades ?? MIN_TRADES_FOR_VERDICT;
-  const features = computeFeatures(trades);
+  const filtered = options.excludeNonTrading
+    ? filterTradesForClassification(trades, network)
+    : null;
+  const sample = filtered ?? trades;
+  const features = computeFeatures(sample);
 
   if (features.tradeCount < minTrades) {
-    return {
+    const verdict: ClassifyVerdict = {
       candidateId: candidateId(network, wallet),
       network,
       address: wallet,
@@ -145,6 +184,8 @@ export function classify(
       ruleHypotheses: [],
       computedAt: Date.now(),
     };
+    if (filtered !== null) verdict.excludedTrades = filtered.excludedTrades;
+    return verdict;
   }
 
   // A reading whose threshold is zero was found by the fit to carry no
@@ -201,7 +242,7 @@ export function classify(
     });
   }
 
-  return {
+  const verdict: ClassifyVerdict = {
     candidateId: candidateId(network, wallet),
     network,
     address: wallet,
@@ -212,6 +253,8 @@ export function classify(
     ruleHypotheses: ruleHypothesesOf(features),
     computedAt: Date.now(),
   };
+  if (filtered !== null) verdict.excludedTrades = filtered.excludedTrades;
+  return verdict;
 }
 
 /**

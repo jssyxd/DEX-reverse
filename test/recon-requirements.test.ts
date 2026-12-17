@@ -1,9 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { parseAddress, parseTxHash } from "../src/domain/ids";
-import type { Address, Network, TokenAddress, TxHash } from "../src/domain/types";
+import type {
+  Address,
+  Network,
+  TokenAddress,
+  TradeRecord,
+  TxHash,
+} from "../src/domain/types";
 import type { PriceLookup } from "../src/recon/enrich";
 import {
   analyzeDataRequirements,
+  hasActiveTransactionEvidence,
+  isClearlyNonTradingTrade,
   renderRequirementsMarkdown,
   screenWallets,
 } from "../src/recon/requirements";
@@ -675,6 +683,166 @@ describe("renderRequirementsMarkdown", () => {
       expect(markdown2).toContain("unverified (no price db)");
       expect(markdown2).toContain(BACKFILL_SCRIPT);
       expect(markdown2).toContain("no price db");
+    } finally {
+      store.close();
+    }
+  });
+});
+
+function semanticTrade(
+  n: number,
+  options: {
+    network?: Network;
+    method?: string | null;
+    nonce?: number | null;
+    feeNative?: bigint | null;
+    legs: TradeRecord["legs"];
+  },
+): TradeRecord {
+  const network = options.network ?? "eth";
+  const wallet =
+    network === "solana"
+      ? parseAddress("9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin", "solana")
+      : W1;
+  const txHash =
+    network === "solana"
+      ? solTx(n)
+      : tx(n);
+  return {
+    network,
+    wallet,
+    txHash,
+    blockNumber: 100 + n,
+    blockTimestamp: 1500,
+    source: network === "solana" ? "solana" : "etherscan",
+    side: null,
+    method: options.method ?? null,
+    nonce: options.nonce ?? null,
+    gasUsed: null,
+    gasLimit: null,
+    gasPrice: null,
+    feeUsd: null,
+    feeNative: options.feeNative ?? null,
+    pairing: "partial",
+    volumeUsd: null,
+    legs: options.legs,
+  };
+}
+
+function semLeg(
+  network: Network,
+  wallet: Address,
+  txHash: TxHash,
+  direction: "in" | "out",
+  amountBaseUnits: bigint,
+  decimals: number,
+  symbol: string,
+): TradeRecord["legs"][number] {
+  return {
+    network,
+    wallet,
+    txHash,
+    blockNumber: 101,
+    blockTimestamp: 1500,
+    token: null,
+    symbol,
+    decimals,
+    direction,
+    amountBaseUnits,
+    usdValue: null,
+  };
+}
+
+describe("shared non-trading predicate", () => {
+  test("flags dust and passive inbound, keeps active and paired records", () => {
+    const passive = semanticTrade(1, {
+      legs: [
+        semLeg("eth", W1, tx(1), "in", 10n ** 18n, 18, "AIR"),
+      ],
+    });
+    const dust = semanticTrade(2, {
+      method: "swap",
+      nonce: 1,
+      legs: [
+        semLeg("eth", W1, tx(2), "in", 1n, 18, "USDC"),
+        semLeg("eth", W1, tx(2), "out", 1n, 18, "WETH"),
+      ],
+    });
+    const active = semanticTrade(3, {
+      feeNative: 21_000n,
+      legs: [
+        semLeg("eth", W1, tx(3), "in", 10n ** 18n, 18, "AIR"),
+      ],
+    });
+    const solPaired = semanticTrade(4, {
+      network: "solana",
+      feeNative: 5_000n,
+      legs: [
+        semLeg(
+          "solana",
+          parseAddress("9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin", "solana"),
+          solTx(4),
+          "in",
+          10n ** 9n,
+          9,
+          "SOL",
+        ),
+        semLeg(
+          "solana",
+          parseAddress("9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin", "solana"),
+          solTx(4),
+          "out",
+          10n ** 6n,
+          6,
+          "USDC",
+        ),
+      ],
+    });
+    expect(isClearlyNonTradingTrade("eth", passive)).toBe(true);
+    expect(isClearlyNonTradingTrade("eth", dust)).toBe(true);
+    expect(isClearlyNonTradingTrade("eth", active)).toBe(false);
+    expect(isClearlyNonTradingTrade("solana", solPaired)).toBe(false);
+  });
+
+  test("active evidence follows the screening rule for EVM and Solana", () => {
+    expect(
+      hasActiveTransactionEvidence("eth", {
+        method: null,
+        nonce: null,
+        feeNative: 21_000n,
+      }),
+    ).toBe(true);
+    expect(
+      hasActiveTransactionEvidence("solana", {
+        method: null,
+        nonce: null,
+        feeNative: 5_000n,
+      }),
+    ).toBe(false);
+    expect(
+      hasActiveTransactionEvidence("solana", {
+        method: "Jupiter",
+        nonce: null,
+        feeNative: 5_000n,
+      }),
+    ).toBe(true);
+  });
+
+  test("screening keeps counting passive/dust records while sharing the predicate", () => {
+    const store = Store.open(":memory:");
+    try {
+      seedTrade(store, W2, {
+        n: 301,
+        ts: 1500,
+        legs: [{ direction: "in", token: LONG_A, symbol: "AIR" }],
+      });
+      const screening = screenWallets(store, "eth", [W2], 1000, 2000)[0]!;
+      expect(screening.records).toBe(1);
+      expect(screening.inOnly).toBe(1);
+      expect(screening.activeTxCount).toBe(0);
+      const [trade] = store.listTrades("eth", W2);
+      expect(trade).toBeDefined();
+      expect(isClearlyNonTradingTrade("eth", trade!)).toBe(true);
     } finally {
       store.close();
     }

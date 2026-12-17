@@ -9,6 +9,10 @@ import { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { candidateId } from "../domain/ids";
+import {
+  serializeReceiptEvidence,
+  type ReceiptEvidenceRecord,
+} from "../recon/receipt-evidence";
 import type {
   Address,
   Candidate,
@@ -107,6 +111,20 @@ CREATE TABLE IF NOT EXISTS cursors (
   cursor      TEXT,
   updated_at  INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS swap_evidence (
+  network       TEXT NOT NULL,
+  tx_hash       TEXT NOT NULL,
+  wallet        TEXT NOT NULL,
+  block_number  INTEGER,
+  action        TEXT NOT NULL,
+  source        TEXT NOT NULL,
+  confidence    REAL NOT NULL,
+  evidence_json TEXT NOT NULL,
+  updated_at    INTEGER NOT NULL,
+  PRIMARY KEY (network, tx_hash, wallet)
+);
+CREATE INDEX IF NOT EXISTS swap_evidence_by_wallet ON swap_evidence (network, wallet);
 `;
 
 interface CandidateRow {
@@ -673,6 +691,80 @@ export class Store {
       ruleHypotheses: JSON.parse(row.rule_hypotheses_json),
       computedAt: row.computed_at,
     };
+  }
+
+  // ----------------------------------------------------------- swap evidence
+
+  /**
+   * Store one decoded receipt evidence record, keyed by
+   * `(network, tx_hash, wallet)`. Re-running the same transaction updates
+   * the same row instead of adding another.
+   */
+  upsertSwapEvidence(record: ReceiptEvidenceRecord, updatedAt: number = Date.now()): void {
+    if (record.wallet === null || record.wallet === "") {
+      throw new Error(
+        `cannot store swap evidence without a resolved wallet (${record.network}:${record.txHash})`,
+      );
+    }
+    const evidenceJson = serializeReceiptEvidence(record);
+    this.db
+      .query(
+        `INSERT INTO swap_evidence (
+           network, tx_hash, wallet, block_number, action, source, confidence, evidence_json, updated_at
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(network, tx_hash, wallet) DO UPDATE SET
+           block_number = excluded.block_number,
+           action = excluded.action,
+           source = excluded.source,
+           confidence = excluded.confidence,
+           evidence_json = excluded.evidence_json,
+           updated_at = excluded.updated_at`,
+      )
+      .run(
+        record.network,
+        record.txHash,
+        record.wallet,
+        record.blockNumber,
+        record.action,
+        record.source,
+        record.confidence,
+        evidenceJson,
+        updatedAt,
+      );
+  }
+
+  getSwapEvidence(
+    network: Network,
+    txHash: string,
+    wallet: string,
+  ): ReceiptEvidenceRecord | null {
+    const row = this.db
+      .query<{ evidence_json: string }, [Network, string, string]>(
+        `SELECT evidence_json FROM swap_evidence
+         WHERE network = ? AND tx_hash = ? AND wallet = ?`,
+      )
+      .get(network, txHash, wallet);
+    if (!row) return null;
+    return JSON.parse(row.evidence_json) as ReceiptEvidenceRecord;
+  }
+
+  listSwapEvidence(network: Network, wallet?: string): ReceiptEvidenceRecord[] {
+    const rows = wallet === undefined
+      ? this.db
+          .query<{ evidence_json: string }, [Network]>(
+            `SELECT evidence_json FROM swap_evidence
+             WHERE network = ?
+             ORDER BY block_number ASC, tx_hash ASC, wallet ASC`,
+          )
+          .all(network)
+      : this.db
+          .query<{ evidence_json: string }, [Network, string]>(
+            `SELECT evidence_json FROM swap_evidence
+             WHERE network = ? AND wallet = ?
+             ORDER BY block_number ASC, tx_hash ASC, wallet ASC`,
+          )
+          .all(network, wallet);
+    return rows.map((row) => JSON.parse(row.evidence_json) as ReceiptEvidenceRecord);
   }
 }
 

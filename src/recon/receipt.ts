@@ -31,6 +31,8 @@ export interface EvmReceipt {
   blockNumber: string;
   status?: string;
   logs: RawReceiptLog[];
+  /** Transaction sender (`from`), when the receipt source provides it. */
+  from?: string;
 }
 
 export interface DecodedTransfer {
@@ -70,12 +72,21 @@ export interface ExchangeRate {
   usdPerOut: number | null;
 }
 
+export type WalletResolution =
+  | "explicit"
+  | "transaction_from"
+  | "transfer_participant"
+  | "ambiguous"
+  | "none";
+
 export interface ReceiptAnalysis {
   network: Network;
   txHash: string;
   blockNumber: number | null;
   status: "success" | "reverted" | "unknown";
   wallet: string | null;
+  /** How `wallet` was chosen, or why it is null. */
+  walletResolution: WalletResolution;
   action: "swap" | "transfer_in" | "transfer_out" | "wrap_unwrap" | "unknown";
   legs: ReceiptLeg[];
   transfers: DecodedTransfer[];
@@ -95,6 +106,7 @@ interface PoolSwapRaw {
   logIndex: number;
 }
 
+
 function isHexData(value: string): boolean {
   return /^0x[0-9a-fA-F]*$/.test(value);
 }
@@ -102,6 +114,54 @@ function isHexData(value: string): boolean {
 function normalizeAddress(value: string): string | null {
   if (!/^0x[0-9a-fA-F]{40}$/.test(value)) return null;
   return value.toLowerCase();
+}
+
+export interface WalletSelectionInput {
+  wallet?: string | null;
+  transactionFrom?: string | null;
+  transfers?: ReadonlyArray<Pick<DecodedTransfer, "from" | "to">>;
+}
+
+export interface WalletSelection {
+  wallet: string | null;
+  walletResolution: WalletResolution;
+}
+
+/**
+ * Choose the wallet an analysis belongs to without guessing.
+ *
+ * Explicit wallet wins; otherwise the transaction sender is used when the
+ * receipt provides one; otherwise the first transfer's participants are used
+ * only when they identify one address. Conflicting participants return a
+ * null wallet marked `ambiguous`.
+ */
+export function selectReceiptWallet(input: WalletSelectionInput): WalletSelection {
+  if (input.wallet !== undefined && input.wallet !== null) {
+    const explicit = normalizeAddress(input.wallet);
+    if (explicit !== null) {
+      return { wallet: explicit, walletResolution: "explicit" };
+    }
+  }
+  const transactionFrom = normalizeAddress(input.transactionFrom ?? "");
+  if (transactionFrom !== null) {
+    return { wallet: transactionFrom, walletResolution: "transaction_from" };
+  }
+  const first = input.transfers?.[0];
+  if (first !== undefined) {
+    const participants = new Set<string>();
+    const from = normalizeAddress(first.from);
+    const to = normalizeAddress(first.to);
+    if (from !== null) participants.add(from);
+    if (to !== null) participants.add(to);
+    if (participants.size === 1) {
+      return {
+        wallet: [...participants][0]!,
+        walletResolution: "transfer_participant",
+      };
+    }
+    return { wallet: null, walletResolution: "ambiguous" };
+  }
+  return { wallet: null, walletResolution: "none" };
 }
 
 function paddedAddress(topic: string): string | null {
@@ -280,9 +340,6 @@ export function analyzeReceipt(input: {
   decimals?: Record<string, number>;
 }): ReceiptAnalysis {
   const { network, txHash, receipt } = input;
-  const wallet = input.wallet === undefined || input.wallet === null
-    ? null
-    : normalizeAddress(input.wallet);
   const rawLogs = receipt.logs ?? [];
   const reverted = receipt.status?.toLowerCase() === "0x0";
   const status: ReceiptAnalysis["status"] =
@@ -292,12 +349,17 @@ export function analyzeReceipt(input: {
     : null;
 
   if (reverted) {
+    const selection = selectReceiptWallet({
+      wallet: input.wallet,
+      transactionFrom: receipt.from,
+    });
     return {
       network,
       txHash,
       blockNumber: Number.isFinite(blockNumber) ? blockNumber : null,
       status,
-      wallet,
+      wallet: selection.wallet,
+      walletResolution: selection.walletResolution,
       action: "unknown",
       legs: [],
       transfers: [],
@@ -328,6 +390,13 @@ export function analyzeReceipt(input: {
     token1: poolTokenForAmount(transfers, swap.pool, swap.received1, swap.sent1),
     logIndex: swap.logIndex,
   }));
+
+  const selection = selectReceiptWallet({
+    wallet: input.wallet,
+    transactionFrom: receipt.from,
+    transfers,
+  });
+  const wallet = selection.wallet;
 
   const legs: ReceiptLeg[] = [];
   if (wallet !== null) {
@@ -377,6 +446,7 @@ export function analyzeReceipt(input: {
     blockNumber: Number.isFinite(blockNumber) ? blockNumber : null,
     status,
     wallet,
+    walletResolution: selection.walletResolution,
     action,
     legs,
     transfers,

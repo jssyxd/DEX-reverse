@@ -116,6 +116,28 @@ bun run tools/receipt.ts --network polygon_pos --tx 0x... --wallet 0x... \
   --decimals 0x3c499c542cef5e3811e1192ce70d8cc03d5c3359=6,0x0d500b1d8e8ef31e21c99d1db9a6444d3adf1270=18
 ```
 
+`tools/receipt.ts --db <path>` also stores decoded receipt evidence (`swap_evidence`
+table; see [docs/receipt-evidence.md](docs/receipt-evidence.md)). `tools/recon.ts ledger`
+builds FIFO lots, round-trip episodes (open/close state), realized/unrealized PnL,
+unmatched outflows, same-block session summaries, and optional period balances
+([docs/recon-ledger.md](docs/recon-ledger.md)). `classify --exclude-non-trading`
+keeps airdrop/dust transfers from contaminating bot/human evidence.
+
+### Public leaderboard sourcing
+
+`tools/leaderboard.ts` ingests public DEX leaderboard/ranking/community address lists
+through manifest-driven JSON/HTML adapters or local CSV/JSON exports, dedupes and
+scores candidates, and writes `tier-{10,100,1000,2000}.txt` for the recon pipeline.
+See [docs/sourcing.md](docs/sourcing.md) and the public-source surveys in
+[research/leaderboard-synthesis.md](research/leaderboard-synthesis.md):
+
+```bash
+bun run tools/leaderboard.ts --manifest config/sourcing-sources.json --out data/sourcing
+bun run tools/leaderboard.ts --input data/sourcing/dune-export.csv --config config/sourcing-dune-example.json \
+  --out data/sourcing
+```
+
+Verify the install:
 Verify the install:
 
 ```bash

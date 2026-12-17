@@ -1,0 +1,13 @@
+{
+  "sourceId": "dune-solana-copy-trade",
+  "sourceUrl": "https://dune.com/sliceanalytics/solana-copy-trade-wallet-leaderboards-v2",
+  "network": "solana",
+  "verified": false,
+  "confidence": 0.6,
+  "mapping": {
+    "address": "address",
+    "pnlUsd": "total_pnl_30d",
+    "roiPct": "total_roi_30d",
+    "tradeCount": "trade_count_30d"
+  }
+}

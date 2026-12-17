@@ -5,6 +5,7 @@
  *   bun run tools/receipt.ts --network <net> --tx <hash>
  *     [--wallet <address>] [--decimals <token=decimals,...>]
  *     [--rpc-url <url>] [--out <log-file>]
+ *     [--db <path>]
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -16,6 +17,11 @@ import {
   renderReceiptLogLine,
 } from "../src/recon/receipt";
 import { fetchEvmReceipt } from "../src/sources/evm-receipt";
+import {
+  buildReceiptEvidence,
+  serializeReceiptEvidence,
+} from "../src/recon/receipt-evidence";
+import { Store } from "../src/store/store";
 
 const USAGE = `Usage: bun run tools/receipt.ts --network <net> --tx <hash> [flags]
 
@@ -26,6 +32,7 @@ Flags:
   --decimals <csv>      token=decimals pairs, e.g. 0xabc...=6,0xdef...=18
   --rpc-url <url>       Override the public JSON-RPC endpoint
   --out <log-file>      Write the rendered receipt log line
+  --db <path>           Persist swap evidence into a SQLite store
   --help                Print this usage and exit 0
 `;
 
@@ -36,6 +43,7 @@ const KNOWN_FLAGS = new Set([
   "decimals",
   "rpc-url",
   "out",
+  "db",
 ]);
 
 interface ReceiptFlags {
@@ -116,6 +124,27 @@ export async function main(argv: string[]): Promise<number> {
       receipt,
       decimals,
     });
+    const evidence = buildReceiptEvidence(analysis);
+    const evidenceJson = serializeReceiptEvidence(evidence);
+    const dbPath = parsed.values.db;
+    if (dbPath !== undefined) {
+      if (dbPath === "") throw new Error("missing value for --db");
+      if (evidence.wallet === null) {
+        const detail =
+          evidence.walletResolution === "ambiguous"
+            ? "wallet is ambiguous"
+            : "wallet could not be resolved";
+        throw new Error(
+          `cannot persist evidence: ${detail}; pass --wallet <address> with --db`,
+        );
+      }
+      const store = Store.open(dbPath);
+      try {
+        store.upsertSwapEvidence(evidence);
+      } finally {
+        store.close();
+      }
+    }
     const logLine = renderReceiptLogLine(analysis);
     const out = parsed.values.out;
     if (out !== undefined && out !== "") {
@@ -124,7 +153,7 @@ export async function main(argv: string[]): Promise<number> {
       writeFileSync(out, `${logLine}\n`, "utf8");
     }
     process.stdout.write(
-      `${JSON.stringify({ command: "receipt", ...analysis, log: logLine })}\n`,
+      `${JSON.stringify({ command: "receipt", ...analysis, log: logLine, evidence: JSON.parse(evidenceJson) })}\n`,
     );
     return 0;
   } catch (error) {

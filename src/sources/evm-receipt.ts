@@ -21,6 +21,7 @@ interface RpcReceipt {
   transactionHash?: unknown;
   blockNumber?: unknown;
   status?: unknown;
+  from?: unknown;
   logs?: unknown;
 }
 
@@ -63,10 +64,12 @@ function parseReceipt(value: unknown): EvmReceipt | null {
     }
   }
   const status = stringValue(raw.status);
+  const from = stringValue(raw.from);
   return {
     transactionHash,
     blockNumber,
     ...(status !== "" ? { status } : {}),
+    ...(from !== "" ? { from } : {}),
     logs,
   };
 }

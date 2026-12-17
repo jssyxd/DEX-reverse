@@ -1,14 +1,23 @@
 /**
  * Recon orchestrator CLI for the deep on-chain wallet recon pipeline.
  *
- * Commands: discover, history, classify, log. Data lands under the caller's
- * output directory; one summary JSON line goes to stdout on success.
+ * Commands: discover, history, classify, log, ledger. Data lands under the
+ * caller's output directory; one summary JSON line goes to stdout on success.
  */
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { Database, constants as sqliteConstants } from "bun:sqlite";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { BLOCKSCOUT_HOSTS, isNetwork, NETWORKS, type Network } from "../src/chains";
 import { candidateId, parseAddress } from "../src/domain/ids";
-import type { Address, TradeRecord, TxHash } from "../src/domain/types";
+import type { Address, LegRow, TradeRecord, TxHash } from "../src/domain/types";
 import { discoverTiers, persistDiscoveredTrades } from "../src/recon/discover";
 import { discoverHolderTiers } from "../src/recon/holders";
 import {
@@ -33,6 +42,12 @@ import {
   analyzeDataRequirements,
   renderRequirementsMarkdown,
 } from "../src/recon/requirements";
+import {
+  buildLedger,
+  renderLedgerJsonl,
+  summarizeLedger,
+  type LedgerReport,
+} from "../src/recon/ledger";
 import { ChainHistory } from "../src/sources/chain-history";
 import { NativeHistory, type TxHint } from "../src/sources/native-history";
 import { GeckoTerminalPrice } from "../src/sources/price";
@@ -61,6 +76,7 @@ Commands:
            [--max-seconds <n>] [--concurrency <n>] [--price-budget 12]
            [--force]
   classify --network <net> --addresses-file <path> --db <path> [--limit <n>]
+           [--exclude-non-trading]
   log      --network <net> --addresses-file <path> --db <path> --out <dir>
            [--since-days 730] [--tier <n>] [--limit <n>] [--offset <n>]
   enrich   --network <net> --addresses-file <path> --db <path> --out <dir>
@@ -69,12 +85,15 @@ Commands:
   requirements --network <net> --addresses-file <path> --db <path>
            [--since-days 730] [--limit <n>] [--offset <n>]
            [--price-db <path>] [--out <dir>]
+  ledger   --network <net> --addresses-file <path> --db <path>
+           [--out <dir>] [--since-days 730] [--limit <n>] [--offset <n>]
+           [--as-of <unixSec>]
 
 Common:
   --help   Print this usage and exit 0.
 `;
 
-const VALUELESS_FLAGS = new Set(["force", "no-native", "decode-methods"]);
+const VALUELESS_FLAGS = new Set(["force", "no-native", "decode-methods", "exclude-non-trading"]);
 
 interface ParsedArgs {
   command: string | null;
@@ -498,11 +517,13 @@ function runClassify(network: Network, flags: Record<string, string>): void {
   const addressesFile = requiredFlag(flags, "addresses-file");
   const dbPath = requiredFlag(flags, "db");
   const limit = optionalIntFlag(flags, "limit", 0);
+  const excludeNonTrading = flags["exclude-non-trading"] === "true";
   const addresses = readAddressesFile(addressesFile, limit);
 
   const classifications: Record<string, number> = { human: 0, bot: 0, insufficient: 0 };
   let wallets = 0;
   let errors = 0;
+  let excludedTrades = 0;
 
   const store = Store.open(dbPath);
   try {
@@ -511,7 +532,8 @@ function runClassify(network: Network, flags: Record<string, string>): void {
       wallets += 1;
       try {
         const wallet = parseAddress(rawAddress, network);
-        const verdict = stage.run(network, wallet);
+        const verdict = stage.run(network, wallet, { excludeNonTrading });
+        excludedTrades += verdict.excludedTrades ?? 0;
         classifications[verdict.classification] =
           (classifications[verdict.classification] ?? 0) + 1;
       } catch {
@@ -527,6 +549,7 @@ function runClassify(network: Network, flags: Record<string, string>): void {
     network,
     wallets,
     classifications,
+    excludedTrades,
     errors,
   });
 }
@@ -859,6 +882,200 @@ function runRequirements(network: Network, flags: Record<string, string>): void 
       store.close();
     }
   }
+}
+
+interface LedgerTradeRow {
+  network: string;
+  wallet: string;
+  tx_hash: string;
+  block_number: number;
+  block_timestamp: number;
+  method: string | null;
+  nonce: number | null;
+  gas_used: string | null;
+  gas_limit: string | null;
+  gas_price: string | null;
+  fee_usd: number | null;
+  fee_native: string | null;
+  volume_usd: number | null;
+  side: string | null;
+  source: string;
+}
+
+interface LedgerLegRaw {
+  tx_hash: string;
+  direction: string;
+  token: string;
+  symbol: string | null;
+  decimals: number;
+  amount_base_units: string;
+  usd_value: number | null;
+}
+
+function loadLedgerTradesReadOnly(
+  db: Database,
+  network: Network,
+  wallet: Address,
+  sinceSec: number,
+  untilSec: number,
+): TradeRecord[] {
+  const rows = db
+    .query<LedgerTradeRow, [string, string, number, number]>(
+      `SELECT network, wallet, tx_hash, block_number, block_timestamp, method,
+              nonce, gas_used, gas_limit, gas_price, fee_usd, fee_native,
+              volume_usd, side, source
+       FROM trades
+       WHERE network = ? AND wallet = ? AND block_timestamp >= ? AND block_timestamp <= ?
+       ORDER BY block_timestamp ASC, tx_hash ASC`,
+    )
+    .all(network, wallet, sinceSec, untilSec);
+  const legRows = db
+    .query<LedgerLegRaw, [string, string]>(
+      `SELECT tx_hash, direction, token, symbol, decimals, amount_base_units, usd_value
+       FROM trade_legs
+       WHERE network = ? AND wallet = ?
+       ORDER BY tx_hash ASC, direction ASC, token ASC`,
+    )
+    .all(network, wallet);
+  const legsByTx = new Map<string, LegRow[]>();
+  for (const row of legRows) {
+    const leg: LegRow = {
+      network,
+      wallet,
+      txHash: row.tx_hash as TxHash,
+      blockNumber: 0,
+      blockTimestamp: 0,
+      token: row.token === "" ? null : (row.token as LegRow["token"]),
+      symbol: row.symbol,
+      decimals: row.decimals,
+      direction: row.direction as "in" | "out",
+      amountBaseUnits: BigInt(row.amount_base_units),
+      usdValue: row.usd_value,
+    };
+    const list = legsByTx.get(row.tx_hash) ?? [];
+    list.push(leg);
+    legsByTx.set(row.tx_hash, list);
+  }
+  const trades: TradeRecord[] = [];
+  for (const row of rows) {
+    const legs = legsByTx.get(row.tx_hash) ?? [];
+    const hasOut = legs.some((leg) => leg.direction === "out");
+    const hasIn = legs.some((leg) => leg.direction === "in");
+    const pairing = hasOut && hasIn ? "paired" : hasOut || hasIn ? "partial" : "unknown";
+    if (legs.length === 0 && row.volume_usd === null && row.side === null) continue;
+    trades.push({
+      network: row.network as Network,
+      wallet: row.wallet as Address,
+      txHash: row.tx_hash as TxHash,
+      blockNumber: row.block_number,
+      blockTimestamp: row.block_timestamp,
+      source: row.source as TradeRecord["source"],
+      side: (row.side as "buy" | "sell" | null) ?? null,
+      method: row.method,
+      nonce: row.nonce,
+      gasUsed: row.gas_used === null ? null : BigInt(row.gas_used),
+      gasLimit: row.gas_limit === null ? null : BigInt(row.gas_limit),
+      gasPrice: row.gas_price === null ? null : BigInt(row.gas_price),
+      feeUsd: row.fee_usd,
+      feeNative: row.fee_native === null ? null : BigInt(row.fee_native),
+      pairing,
+      volumeUsd: row.volume_usd,
+      legs,
+    });
+  }
+  return trades;
+}
+
+function runLedger(network: Network, flags: Record<string, string>): void {
+  const addressesFile = requiredFlag(flags, "addresses-file");
+  const dbPath = requiredFlag(flags, "db");
+  const sinceDays = intFlag(flags, "since-days", { fallback: 730, min: 0 });
+  const limit = optionalIntFlag(flags, "limit", 0);
+  const offset = optionalIntFlag(flags, "offset", 0) ?? 0;
+  const asOf = optionalIntFlag(flags, "as-of", 0);
+  const out =
+    flags.out !== undefined && flags.out !== "" ? flags.out : undefined;
+  const rawAddresses = readAddressesFile(addressesFile, limit, offset);
+  const wallets: Address[] = [];
+  for (const raw of rawAddresses) {
+    try {
+      wallets.push(parseAddress(raw, network));
+    } catch {
+      // Malformed address lines are skipped; ledger facts stay per wallet.
+    }
+  }
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  const untilSec = nowSec;
+  const sinceSec = nowSec - sinceDays * 86400;
+
+  let db: Database;
+  try {
+    const walPath = `${dbPath}-wal`;
+    const hasWal = existsSync(walPath) && statSync(walPath).size > 0;
+    if (hasWal) {
+      // A live WAL holds the newest facts; readonly mode reads it without
+      // writing and lets SQLite reuse the existing sidecars.
+      db = new Database(dbPath, { readonly: true });
+    } else {
+      const uri = `${pathToFileURL(dbPath).href}?mode=ro&immutable=1`;
+      db = new Database(
+        uri,
+        sqliteConstants.SQLITE_OPEN_READONLY | sqliteConstants.SQLITE_OPEN_URI,
+      );
+    }
+  } catch (error) {
+    throw new CliError(`db not found or unreadable: ${dbPath}: ${errorMessage(error)}`);
+  }
+  const reports: LedgerReport[] = [];
+  try {
+    for (const wallet of wallets) {
+      const trades = loadLedgerTradesReadOnly(
+        db,
+        network,
+        wallet,
+        sinceSec,
+        untilSec,
+      );
+      reports.push(
+        buildLedger(trades, {
+          network,
+          wallet,
+          asOf: asOf ?? null,
+        }),
+      );
+    }
+  } finally {
+    db.close();
+  }
+
+  const summary = summarizeLedger(reports);
+  if (out !== undefined) {
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, "ledger.jsonl"), renderLedgerJsonl(reports), "utf8");
+    writeFileSync(
+      join(out, "ledger-summary.json"),
+      `${JSON.stringify(summary, null, 2)}\n`,
+      "utf8",
+    );
+  }
+
+  const payload: Record<string, unknown> = {
+    command: "ledger",
+    network,
+    wallets: summary.wallets,
+    trades: summary.trades,
+    positions: summary.positions,
+    closedPositions: summary.closedPositions,
+    openPositions: summary.openPositions,
+    realizedPnlUsd: summary.realizedPnlUsd,
+    unpricedOutflows: summary.unpricedOutflows,
+    unmatchedOutflows: summary.unmatchedOutflows,
+    skippedLegs: summary.skippedLegs,
+  };
+  if (asOf !== undefined) payload.asOf = asOf;
+  if (out !== undefined) payload.out = out;
+  printSummary(payload);
 }
 
 async function runEnrich(network: Network, flags: Record<string, string>): Promise<void> {
@@ -1265,7 +1482,13 @@ export async function main(argv: string[]): Promise<number> {
         return 0;
       }
       case "classify": {
-        assertKnownFlags(flags, ["network", "addresses-file", "db", "limit"]);
+        assertKnownFlags(flags, [
+          "network",
+          "addresses-file",
+          "db",
+          "limit",
+          "exclude-non-trading",
+        ]);
         const network = requireNetwork(flags);
         runClassify(network, flags);
         return 0;
@@ -1317,6 +1540,21 @@ export async function main(argv: string[]): Promise<number> {
         ]);
         const network = requireNetwork(flags);
         runRequirements(network, flags);
+        return 0;
+      }
+      case "ledger": {
+        assertKnownFlags(flags, [
+          "network",
+          "addresses-file",
+          "db",
+          "out",
+          "since-days",
+          "limit",
+          "offset",
+          "as-of",
+        ]);
+        const network = requireNetwork(flags);
+        runLedger(network, flags);
         return 0;
       }
       default:

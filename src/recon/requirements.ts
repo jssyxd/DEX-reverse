@@ -14,6 +14,7 @@ import type { Store } from "../store/store";
 import {
   NATIVE_ASSETS,
   canonicalAsset,
+  deriveTradeSemantics,
   isStableToken,
   type PriceLookup,
 } from "./enrich";
@@ -94,6 +95,52 @@ function compareText(a: string, b: string): number {
   return 0;
 }
 
+/**
+ * Whether a transaction carries evidence that it was an actively composed
+ * transaction (D28/D29): a named method, a nonce, or (outside Solana) a paid
+ * native fee. Solana ignores feeNative because every transaction pays a fee
+ * and pre-D28 records have no method metadata.
+ */
+export function hasActiveTransactionEvidence(
+  network: Network,
+  trade: Pick<TradeRecord, "method" | "nonce" | "feeNative">,
+): boolean {
+  return (
+    trade.method !== null ||
+    trade.nonce !== null ||
+    (network !== "solana" && trade.feeNative !== null)
+  );
+}
+
+/**
+ * Whether a record is clearly non-trading activity rather than a trade.
+ *
+ * The rule is intentionally conservative and shared by screening and feature
+ * computation:
+ * - dust: every leg has a known decimals value and a human amount <= 1e-6
+ *   (same `deriveTradeSemantics` rule used by enrichment);
+ * - passive inbound: a one-sided inbound transfer with no active-transaction
+ *   evidence (no method, no nonce, and no paid fee on EVM; on Solana a fee
+ *   alone is not active evidence).
+ *
+ * A paired swap is never passive inbound, even on Solana when method metadata
+ * is missing, so the fallback cannot discard real trading history.
+ */
+export function isClearlyNonTradingTrade(
+  network: Network,
+  trade: TradeRecord,
+): boolean {
+  const { flags } = deriveTradeSemantics(network, trade.legs, {
+    method: trade.method,
+    feeNative: trade.feeNative,
+  });
+  if (flags.includes("dust")) return true;
+  return (
+    flags.includes("passive_inbound") &&
+    !hasActiveTransactionEvidence(network, trade)
+  );
+}
+
 function screenWallet(
   network: Network,
   wallet: Address,
@@ -125,11 +172,7 @@ function screenWallet(
     // Solana activeTxCount requires D28 method metadata: feeNative is ignored
     // and only method/nonce mark a transaction active. Trades stored before D28
     // have method null, so classification falls back to paired swaps below.
-    const active =
-      trade.method !== null ||
-      trade.nonce !== null ||
-      (network !== "solana" && trade.feeNative !== null);
-    if (active) activeTxCount += 1;
+    if (hasActiveTransactionEvidence(network, trade)) activeTxCount += 1;
   }
 
   const records = trades.length;

@@ -1,6 +1,11 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Store } from "../src/store/store";
 import { parseAddress, parseTxHash, poolKey } from "../src/domain/ids";
+import type { ReceiptEvidenceRecord } from "../src/recon/receipt-evidence";
 import type { TokenAddress, TxHash } from "../src/domain/types";
 
 const WALLET = parseAddress("0x5b43453fce04b92e190f391a83136bfbecedefd1", "eth");
@@ -199,6 +204,122 @@ describe("store", () => {
     expect(store.getCursor("flows:eth:0xabc")).toBe("index=42");
     store.setCursor("flows:eth:0xabc", null);
     expect(store.getCursor("flows:eth:0xabc")).toBeNull();
+    store.close();
+  });
+});
+
+const tempDirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of tempDirs.splice(0)) {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function evidenceRecord(overrides: Partial<ReceiptEvidenceRecord> = {}): ReceiptEvidenceRecord {
+  return {
+    network: "eth",
+    txHash: tx(1),
+    blockNumber: 100,
+    wallet: WALLET,
+    walletResolution: "explicit",
+    action: "swap",
+    status: "success",
+    legs: [],
+    transfers: [],
+    swaps: [],
+    exchangeRate: null,
+    source: "receipt",
+    confidence: 0.9,
+    evidenceHash: "a".repeat(64),
+    ...overrides,
+  };
+}
+
+describe("swap evidence store", () => {
+  test("upserts idempotently by network, tx hash and wallet", () => {
+    const store = Store.open(":memory:");
+    const record = evidenceRecord();
+    store.upsertSwapEvidence(record, 1000);
+    store.upsertSwapEvidence(record, 1001);
+    expect(store.listSwapEvidence("eth")).toHaveLength(1);
+    expect(store.getSwapEvidence("eth", record.txHash, WALLET)).toEqual(record);
+    const updated = evidenceRecord({ confidence: 0.5, action: "transfer_in" });
+    store.upsertSwapEvidence(updated, 1002);
+    expect(store.listSwapEvidence("eth")).toHaveLength(1);
+    expect(store.getSwapEvidence("eth", record.txHash, WALLET)?.confidence).toBe(0.5);
+    const row = store.db
+      .query<{ action: string; updated_at: number; evidence_json: string }, []>(
+        "SELECT action, updated_at, evidence_json FROM swap_evidence",
+      )
+      .get();
+    expect(row?.action).toBe("transfer_in");
+    expect(row?.updated_at).toBe(1002);
+    expect(JSON.parse(row?.evidence_json ?? "{}")).toEqual(updated);
+    store.close();
+  });
+
+  test("lists evidence by network and optional wallet", () => {
+    const store = Store.open(":memory:");
+    const a = evidenceRecord({ blockNumber: 2 });
+    const b = evidenceRecord({ txHash: tx(2), wallet: OTHER, blockNumber: 1 });
+    store.upsertSwapEvidence(a);
+    store.upsertSwapEvidence(b);
+    expect(store.listSwapEvidence("eth").map((item) => item.txHash)).toEqual([
+      tx(2),
+      tx(1),
+    ]);
+    expect(store.listSwapEvidence("eth", WALLET).map((item) => item.txHash)).toEqual([
+      tx(1),
+    ]);
+    expect(store.listSwapEvidence("bsc")).toEqual([]);
+    store.close();
+  });
+
+  test("rejects evidence without a resolved wallet", () => {
+    const store = Store.open(":memory:");
+    expect(() =>
+      store.upsertSwapEvidence(
+        evidenceRecord({ wallet: null, walletResolution: "ambiguous" }),
+      ),
+    ).toThrow("cannot store swap evidence without a resolved wallet");
+    expect(store.listSwapEvidence("eth")).toEqual([]);
+    store.close();
+  });
+
+  test("opening an old database migrates in the swap_evidence table", () => {
+    const dir = mkdtempSync(join(tmpdir(), "store-migration-"));
+    tempDirs.push(dir);
+    const dbPath = join(dir, "old.db");
+    const oldDb = new Database(dbPath, { create: true });
+    oldDb.exec(`
+      CREATE TABLE cursors (
+        scope TEXT PRIMARY KEY,
+        cursor TEXT,
+        updated_at INTEGER NOT NULL
+      );
+      INSERT INTO cursors (scope, cursor, updated_at) VALUES ('old', 'kept', 1);
+    `);
+    oldDb.close();
+
+    const store = Store.open(dbPath);
+    const columns = store.db
+      .query<{ name: string }, []>("PRAGMA table_info(swap_evidence)")
+      .all()
+      .map((column) => column.name);
+    expect(columns).toContain("network");
+    expect(columns).toContain("tx_hash");
+    expect(columns).toContain("wallet");
+    expect(columns).toContain("block_number");
+    expect(columns).toContain("action");
+    expect(columns).toContain("source");
+    expect(columns).toContain("confidence");
+    expect(columns).toContain("evidence_json");
+    expect(columns).toContain("updated_at");
+    expect(store.getCursor("old")).toBe("kept");
+    const record = evidenceRecord();
+    store.upsertSwapEvidence(record, 10);
+    expect(store.getSwapEvidence("eth", record.txHash, WALLET)).toEqual(record);
     store.close();
   });
 });
